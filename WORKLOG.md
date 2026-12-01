@@ -801,6 +801,16 @@ The show map will show where teams worked within NYC as time passes, so each sho
 - Styles in `style.css` under "Shuffle careers button".
 - Checked in headless Chrome, light and dark, for the 1930s and 1980s windows.
 
+## 2026-11-23: Feedback from the professor (Monday meeting)
+
+1. **Talk about getting the data.** Building the dataset from Wikidata and Wikipedia ended up being a big part of the project, so the presentation and report should cover it (sources, credit parsing, person resolution, the clean-up of errors).
+2. **Cohort view: add a collaboration graph that isn't drawn on the map.** With the map underneath it's hard to see what's going on. A graph where people are nodes and a line means they worked together, offered as a mode to toggle to. → Built the same day as the **Collaboration graph** tab (next entry); still open whether it becomes a toggle inside Cohort & Career.
+3. **Idea: a tag cloud of names over time**, depending on the data. Left open; to explore.
+4. **User study is not necessary.** If we want, show the tool to a few people and ask "What would you like to see?" to get ideas for how users want to interact with the data. → Plan: do these informal sessions instead of a formal user study, to save time.
+5. **Future work:** consider [autark](https://autarkjs.org/) (built by the professor) as the geographic base instead of our own D3 map.
+6. **A failed H3 is enough to report.** More exploratory work (e.g. what does predict reunion) can go under future work. Guided questions for users ("Try this…") and story cards ("Did you know?") are fine, including for insights we found in the data itself rather than through the visualization.
+7. Overall reaction to the project was positive.
+
 ## 2026-11-23: Collaboration graph tab, prototype (Trang)
 
 - **Why:** the professor suggested a collaboration graph independent of the map. On the map most theatres sit close together, so teams pile up in Midtown. A graph shows who is linked to whom, which is what H1 and H3 actually test.
@@ -879,6 +889,11 @@ The show map will show where teams worked within NYC as time passes, so each sho
 - Above 1,700 px wide the page uses up to 96% of the window (max 2,400 px; was 1,200 px, or 1,760 px for Cohort & Career), with wider panels.
 - Resizing the window, or moving it to another screen, refits the maps without a reload (`map.resize()` in `manhattanMap.js`, `refit()` in `stage.js`); the zoom and marks stay. Text size is unchanged; browser zoom works on top.
 
+## 2026-12-01: Collaboration graph fits the full-height layout (Trang)
+
+- Merged Ruby's layout changes (full-height maps, refit on resize) into `test-collab-graph`. Conflicts were only add-ons: `WORKLOG.md` and `style.css` keep both sides; `index.html` re-stamped with `bump_version.py`.
+- The graph tab used to hide the map (`display: none`) and take the map's height once. With the new refit in `stage.js`, a resize or tab switch on the graph tab would then measure the hidden map as 0 px wide. The graph now leaves the map in place but invisible and covers the same box (`position: absolute`), so the stage keeps sizing the map and the graph follows: 757 × 754 px, the same as the map, on a 1400 × 1000 window. A `ResizeObserver` keeps the graph centred when the box changes. Checked in Chrome: resize on the graph tab leaves the map at full size, and switching back to Shows shows the map intact.
+
 ## Open items (as of 2026-11-09)
 
 - **Original-production flag:** in the spotchecks, about 8 of 50 credits had an "unknown" flag the article answers. Surname-only names remain ("Kidd", "Robbins", "Hamlin").
@@ -937,8 +952,3 @@ Milestones from the mid-term update: Nov 3–15 BigCLAM per window, community tr
 | **Person B (views)** | Trajectory view; birthplace map; NYC show map | Cohort view + small multiples on stand-in data (Nov 14–19); swap in the real BigCLAM output by Nov 22 |
 
 **Extensions (after Nov 22):** step 04b cast; node2vec and aligning embeddings across windows; the Leiden comparison; later theatres in a run (transfers) on the show map.
-
-## 2026-12-01: Collaboration graph fits the full-height layout (Trang)
-
-- Merged Ruby's layout changes (full-height maps, refit on resize) into `test-collab-graph`. Conflicts were only add-ons: `WORKLOG.md` and `style.css` keep both sides; `index.html` re-stamped with `bump_version.py`.
-- The graph tab used to hide the map (`display: none`) and take the map's height once. With the new refit in `stage.js`, a resize or tab switch on the graph tab would then measure the hidden map as 0 px wide. The graph now leaves the map in place but invisible and covers the same box (`position: absolute`), so the stage keeps sizing the map and the graph follows: 757 × 754 px, the same as the map, on a 1400 × 1000 window. A `ResizeObserver` keeps the graph centred when the box changes. Checked in Chrome: resize on the graph tab leaves the map at full size, and switching back to Shows shows the map intact.
