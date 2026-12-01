@@ -50,7 +50,7 @@ const GLIDE = 650;  // focus view: ms to glide into or out of it
 export function graphMode() {
   let ctxRef = null, host = null, svg = null, zoomG = null, zoom = null, sim = null;
   let lay = null, lastSelKey = "";                   // focus view: anchors, ring, target spots
-  let home = null, tween = null;                     // positions before the focus view; the running glide
+  let home = null, tween = null, resizeObs = null;                     // positions before the focus view; the running glide
   let data = null;                                   // built once from db
   let span = "window", sizeBy = "shows", colourBy = "none", selected = null;
   const nodeById = new Map();                        // persistent nodes: positions survive between years
@@ -108,11 +108,20 @@ export function graphMode() {
 
   function setup(ctx) {
     const box = ctx.map.svg.node().closest(".stage-map");
-    [...box.children].forEach(c => { c.dataset.graphHidden = c.hidden ? "1" : ""; c.hidden = true; });
+    // The map stays in the layout but invisible, and the graph covers the same box: the stage's
+    // refit (stage.js) keeps measuring and sizing the map, so the graph follows the full-height
+    // layout and window resizes. (Hiding the map with display:none made refit measure 0 px.)
+    box.style.position = "relative";
+    [...box.children].forEach(c => { c.dataset.graphVis = c.style.visibility; c.style.visibility = "hidden"; });
     host = document.createElement("div");
     host.className = "graph-host";
-    host.style.height = `${ctx.map.height}px`;
+    Object.assign(host.style, { position: "absolute", inset: "0", zIndex: "1" });
     box.appendChild(host);
+    resizeObs = new ResizeObserver(() => {   // keep the graph centred in the box when it changes size
+      const w = host?.clientWidth, h = host?.clientHeight;
+      if (w && h) svg.attr("viewBox", [-w / 2, -h / 2, w, h]);
+    });
+    resizeObs.observe(host);
     svg = d3.select(host).append("svg").attr("class", "graph-svg").attr("role", "img")
       .attr("aria-label", "Collaboration graph: people linked by shared shows");
     zoomG = svg.append("g");
@@ -449,7 +458,9 @@ export function graphMode() {
       tween?.stop();
       host = svg = zoomG = sim = tween = null;
       lay = home = null; lastSelKey = "";
-      box && [...box.children].forEach(c => { c.hidden = c.dataset.graphHidden === "1"; delete c.dataset.graphHidden; });
+      resizeObs?.disconnect();
+      resizeObs = null;
+      box && [...box.children].forEach(c => { c.style.visibility = c.dataset.graphVis ?? ""; delete c.dataset.graphVis; });
     },
   };
 }

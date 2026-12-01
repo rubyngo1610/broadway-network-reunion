@@ -866,6 +866,19 @@ The show map will show where teams worked within NYC as time passes, so each sho
 - **Why it matters for the project:** it explains why reunions are rare and getting rarer, and it gives the collaboration graph a guided question.
 - **In the collaboration graph tab:** the panel now shows the big-bunch share for the current graph and a small line of it for every 10-year window (dot = current window; clicking the line jumps the timeline there), with the prompt "Play from 1940 to 2010: what happens to the big bunch?". It computes the same measure in the browser (`giantShare` in `graph.js`), and gives 84% for 1955–1964 and 13% for 1980–1989, matching step 18.
 
+## 2026-11-26: Cohort & Career layout tweaks (Ruby)
+
+- The two maps and both panels now fill the screen height below the timeline (no gap under the maps; 767 px tall on a 1536×1020 screen).
+- Cohort panel heading: "Shows that opened in 1943: 10 shows"; the long description is gone.
+- The year summary and the dot legend moved from the panel into a compact box on the cohort map: "In 1966: 1 of 35 from 1944 with a show opening · 9 theatres active · 10 reunions so far", legend "opening · at latest theatre · reunion this year after 5+ years apart". "Theatres active" counts where non-faded cohort members sit (latest show within 10 years).
+- The "theatre unknown" dots moved up, clear of the map credits.
+
+## 2026-11-26: Layout fits big screens (Ruby)
+
+- Every map fills the screen height below the timeline and the side panels end level with it (Shows, Chance and Predict too, not only Cohort & Career). On a laptop (1536×1020) the maps are 772 px tall; on a 2560×1440 monitor 1,192 px.
+- Above 1,700 px wide the page uses up to 96% of the window (max 2,400 px; was 1,200 px, or 1,760 px for Cohort & Career), with wider panels.
+- Resizing the window, or moving it to another screen, refits the maps without a reload (`map.resize()` in `manhattanMap.js`, `refit()` in `stage.js`); the zoom and marks stay. Text size is unchanged; browser zoom works on top.
+
 ## Open items (as of 2026-11-09)
 
 - **Original-production flag:** in the spotchecks, about 8 of 50 credits had an "unknown" flag the article answers. Surname-only names remain ("Kidd", "Robbins", "Hamlin").
@@ -924,3 +937,8 @@ Milestones from the mid-term update: Nov 3–15 BigCLAM per window, community tr
 | **Person B (views)** | Trajectory view; birthplace map; NYC show map | Cohort view + small multiples on stand-in data (Nov 14–19); swap in the real BigCLAM output by Nov 22 |
 
 **Extensions (after Nov 22):** step 04b cast; node2vec and aligning embeddings across windows; the Leiden comparison; later theatres in a run (transfers) on the show map.
+
+## 2026-12-01: Collaboration graph fits the full-height layout (Trang)
+
+- Merged Ruby's layout changes (full-height maps, refit on resize) into `test-collab-graph`. Conflicts were only add-ons: `WORKLOG.md` and `style.css` keep both sides; `index.html` re-stamped with `bump_version.py`.
+- The graph tab used to hide the map (`display: none`) and take the map's height once. With the new refit in `stage.js`, a resize or tab switch on the graph tab would then measure the hidden map as 0 px wide. The graph now leaves the map in place but invisible and covers the same box (`position: absolute`), so the stage keeps sizing the map and the graph follows: 757 × 754 px, the same as the map, on a 1400 × 1000 window. A `ResizeObserver` keeps the graph centred when the box changes. Checked in Chrome: resize on the graph tab leaves the map at full size, and switching back to Shows shows the map intact.
