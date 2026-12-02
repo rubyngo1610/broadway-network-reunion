@@ -591,6 +591,8 @@ svg.chart .cdot.picked { stroke: var(--text-primary); stroke-width: 2.5; }
 @media (max-width: 700px) { .mini-figs { grid-template-columns: 1fr; } .pred-story { padding: 12px; } }
 .overview { margin: 10px 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-1); padding: 8px; }
 .overview-graph { width: 100%; height: 360px; display: block; }
+.overview { cursor: pointer; transition: border-color .2s, box-shadow .2s; }
+.overview.hover-on { cursor: default; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }   /* hover mode on (Trang) */
 .overview-cap { display: flex; flex-wrap: wrap; gap: 4px 14px; min-height: 2.6em; font-size: 13px; color: var(--text-secondary); padding-top: 4px; }
 .overview-cap i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
 .overview-note { display: block; margin-top: 2px; color: var(--text-muted); font-size: 12px; }
@@ -617,3 +619,26 @@ svg.chart .cdot.picked { stroke: var(--text-primary); stroke-width: 2.5; }
 .guide-toc li { margin: 1px 0; }
 .guide-toc li.done { color: var(--text-muted); }
 .guide-toc .link-btn { text-align: left; }
+/* Predict details panel: one section per story step; the section for the step being read is marked */
+.pred-sec { border-top: 1px solid var(--grid); padding: 10px 0 14px; transition: opacity .3s; }
+.has-active .pred-sec:not(.active) { opacity: .55; }
+.pred-sec.active { opacity: 1; }
+.pred-sec-tag { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); }
+.pred-sec > h3 { margin-top: 2px; }
+.pred-sec h4 { margin: 12px 0 4px; font-size: 14px; }
+/* Predict details, step 1: the hovered community (Trang) */
+.comm-card-head { margin: 4px 0 2px; font-size: 15px; }
+.comm-card-head i { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+.comm-members { list-style: none; margin: 8px 0; padding: 0; }
+.comm-members li { display: grid; grid-template-columns: 56px 1fr; gap: 8px; align-items: start; padding: 4px 6px; border-radius: 4px; font-size: 13px; }
+.comm-members li.on { background: color-mix(in srgb, var(--text-muted) 14%, transparent); }
+.cm-bar { margin-top: 6px; height: 6px; background: var(--grid); border-radius: 3px; overflow: hidden; }
+.cm-bar b { display: block; height: 100%; }
+/* Collapsed steps (Trang): the question is a toggle; the open step is outlined */
+.guide-step.open { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent); }
+button.guide-q { all: unset; box-sizing: border-box; width: 100%; cursor: pointer; font-weight: 600; display: flex; gap: 8px; align-items: baseline; }
+button.guide-q:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 2px; }
+.guide-q-text { flex: 1; }
+.guide-chev { flex: none; font-size: 14px; color: var(--text-secondary); transition: transform .2s; }
+.guide-step.open .guide-chev { transform: rotate(180deg); }
+.guide-body { margin-top: 4px; }

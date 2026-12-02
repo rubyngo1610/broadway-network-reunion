@@ -38,15 +38,15 @@ const NETWORK = "strict";
 const TOP = 20, MISSED = 6;
 const SCORE_INFO = {
   shows_together:   { label: "Shows together", fmt: d3.format("d"),
-    text: "Shows the pair did together in the window. The simple heuristic every model has to beat. Most pairs did one show, so it can't rank them." },
+    text: "Shows the pair did together in the window. The simplest rule. Most pairs did only one show, so it can't tell them apart." },
   activity:         { label: "Both still working", fmt: d3.format("d"),
     text: "The smaller of the two people's show counts in the window: are both still active? The strongest single signal." },
   bigclam:          { label: "BigCLAM", fmt: d3.format(".2f"),
-    text: "F_a · F_b from BigCLAM (step 11): how strongly the two share learned communities. Does it beat simply counting shows together?" },
+    text: "How strongly the two belong to the same BigCLAM communities. Does it beat simply counting shows together?" },
   weighted:         { label: "Weighted BigCLAM", fmt: d3.format(".3f"),
-    text: "The same with links weighted by team size (a duo's show counts more than a revue's). Exploratory, tried afterwards." },
+    text: "The same, but a show with a small team counts more than one with a big team (a duo's show counts more than a revue's)." },
   common_neighbors: { label: "Common collaborators", fmt: d3.format("d"),
-    text: "People both of them worked with in the window. A classic link-prediction baseline." },
+    text: "People both of them worked with in the window. More shared collaborators, closer circle?" },
 };
 const pct = v => `${(100 * v).toFixed(v < 0.1 ? 1 : 0)}%`;
 
@@ -57,7 +57,7 @@ export function predictMode() {
   const COMM_SLOTS = 7;   // categorical colours --cat-1..7, validated in this order; the rest grey
   // Guided steps: which answers are shown, the step-3 guess, whether "All the charts" is open, and
   // the all-windows one-show-team count (computed once)
-  const guide = { shown: new Set(), guess: null, allRows: false, pooledCheck: null };
+  const guide = { shown: new Set(), guess: null, allRows: false, pooledCheck: null, open: 0 };   // open: the expanded step (0 = none)
   let story = null;   // Guided steps: the story column that covers the map
   let active = false;  // Guided steps: the tab is open (replaces the hidden map layer as the "is open" check)
   const layouts = new Map();   // Guided steps: "cutoff|drawing" -> Map(id -> [x, y]): each layout is computed once
@@ -190,7 +190,7 @@ export function predictMode() {
     const chk = comm.check, share = chk.communities ? Math.round(100 * chk.single / chk.communities) : 0;
     const about = {
       bigclam: "BigCLAM learns overlapping groups from who worked with whom; every link counts the same.",
-      weighted: "Weighted BigCLAM counts a link by team size: a duo's show counts 1, a 20-person revue 1/19. Exploratory, tried afterwards.",
+      weighted: "Weighted BigCLAM counts a link by team size: a duo's show counts 1, a 20-person revue 1/19.",
     }[method] ?? "";
     const rows = comm.list.slice(0, COMM_SLOTS).map((c, i) => `<li data-cid="${c.id}"><div>${"" /* No map (Trang): no colour dot */}
         <strong>Community ${c.id}</strong> <span class="roles">${c.members.length} people</span>
@@ -266,6 +266,54 @@ export function predictMode() {
         <div class="t-sub">${esc(SCORE_INFO[d.k].text)}</div>`))
       .on("pointerleave", hideTooltip)
       .on("click", (ev, d) => setScore(d.k));
+  }
+
+  /** Details, step 2 (Trang): the ranked strip. For each score, this window's pairs lined up from
+   *  highest score (left) to lowest (right); a gold tick is a pair who worked together again. A
+   *  score that predicts reunions bunches the gold on the left. Pairs with the same score can't be
+   *  told apart, so a tied run is shaded and its reunions are spread evenly across it (where they
+   *  would land on average). */
+  function drawStrip(el) {
+    const css = getComputedStyle(document.documentElement), tok = n => css.getPropertyValue(n).trim();
+    const rows = ctxRef.db.models.pairs.filter(p => p.cutoff === cutoff);
+    const n = rows.length, nRe = rows.filter(p => p.reunion_shows > 0).length;
+    const keys = ctxRef.db.models.scores;
+    const W = el.clientWidth || 320, m = { l: 4, r: 44 }, rowH = 46, stripH = 16;
+    const x = d3.scaleLinear().domain([0, n]).range([m.l, W - m.r]);
+    const svg = d3.select(el).html("").append("svg").attr("width", W).attr("height", keys.length * rowH + 22)
+      .attr("role", "img").attr("aria-label", "Pairs ranked by each score, with the pairs who reunited marked");
+    const win = ctxRef.db.models.auc.windows.find(d => d.cutoff === cutoff) ?? {};
+    keys.forEach((k, r) => {
+      const sorted = [...rows].sort((a, b) => b[k] - a[k]);
+      const y0 = r * rowH + 18, g = svg.append("g").style("cursor", "pointer").on("click", () => setScore(k));
+      g.append("text").attr("x", m.l).attr("y", y0 - 6).attr("font-size", 11).attr("font-weight", k === score ? 700 : 400)
+        .attr("fill", tok(k === score ? "--text-primary" : "--text-secondary")).text(SCORE_INFO[k].label);
+      g.append("rect").attr("x", x(0)).attr("y", y0).attr("width", x(n) - x(0)).attr("height", stripH)
+        .attr("fill", tok("--grid")).attr("stroke", k === score ? tok("--text-muted") : "none");
+      // tied runs: shade the big ones, spread their reunions evenly
+      const ticks = [];
+      for (let i = 0; i < n;) {
+        let j = i; while (j < n && sorted[j][k] === sorted[i][k]) j++;
+        const re = sorted.slice(i, j).filter(p => p.reunion_shows > 0);
+        if (j - i >= Math.max(5, n * 0.03)) g.append("rect").attr("x", x(i)).attr("y", y0).attr("width", x(j) - x(i)).attr("height", stripH)
+          .attr("fill", tok("--text-muted")).attr("opacity", 0.5)
+          .append("title").text(`${j - i} pairs tied at ${SCORE_INFO[k].fmt(sorted[i][k])}: the score can't order them`);
+        re.forEach((p, t) => ticks.push({ p, pos: j - i > 1 ? i + (t + 0.5) * (j - i) / re.length : i + 0.5 }));
+        i = j;
+      }
+      g.append("g").selectAll("rect").data(ticks).join("rect")
+        .attr("x", d => x(d.pos) - 1).attr("y", y0 - 1).attr("width", 2).attr("height", stripH + 2).attr("fill", tok("--accent"))
+        .on("pointermove", (ev, d) => showTooltip(ev, `<div class="t-title">${esc(nameOf(d.p.person_a))} & ${esc(nameOf(d.p.person_b))}</div>
+          <div>${esc(SCORE_INFO[k].label)}: ${SCORE_INFO[k].fmt(d.p[k])} · ranked about ${Math.round(d.pos) + 1} of ${n}</div><div>✓ worked together again</div>`))
+        .on("pointerleave", hideTooltip);
+      if (win[k] != null) g.append("text").attr("x", W - m.r + 6).attr("y", y0 + stripH - 3).attr("font-size", 11)
+        .attr("fill", tok("--text-secondary")).text(win[k].toFixed(2));
+    });
+    const yb = keys.length * rowH + 12;
+    svg.append("text").attr("x", m.l).attr("y", yb).attr("font-size", 10).attr("fill", tok("--text-muted")).text("← highest score");
+    svg.append("text").attr("x", W - m.r).attr("y", yb).attr("text-anchor", "end").attr("font-size", 10).attr("fill", tok("--text-muted")).text("lowest →");
+    svg.append("text").attr("x", W - 2).attr("y", yb).attr("text-anchor", "end").attr("font-size", 10).attr("fill", tok("--text-muted")).text("AUC");
+    return { n, nRe };
   }
 
   /** Reunion rate by score level, all windows: distinct values when few, else five equal groups. */
@@ -459,9 +507,10 @@ export function predictMode() {
     const slot = new Map(order.map((c, i) => [c, i]));
     const list = [...d3.group(rows, r => r.community_id)].map(([cid, rs]) => {
       const ids = rs.sort((a, b) => b.strength - a.strength).map(r => r.person_id);
+      const str = new Map(rs.map(r => [r.person_id, r.strength]));   // Details panel: membership strength
       const exact = [...teams].find(([, t]) => ids.every(p => t.has(p)))?.[0];
       const shows = [...teams].map(([s, t]) => [s, ids.filter(p => t.has(p)).length]).filter(d => d[1] >= 2).sort((a, b) => b[1] - a[1]);
-      return { cid, ids, exact, shows, slot: slot.get(cid) };
+      return { cid, ids, str, exact, shows, slot: slot.get(cid) };
     }).sort((a, b) => b.ids.length - a.ids.length);
     const byId = new Map(list.map(c => [c.cid, c]));
     const of = new Map([...best].map(([p, r]) => [p, byId.get(r.community_id)]));   // person -> strongest community
@@ -528,7 +577,7 @@ export function predictMode() {
    *  the hovered community gets a ring in its colour (a member's fill shows their strongest
    *  community), and the caption counts members who show another colour and the hovered person's
    *  other communities. */
-  function overviewGraph(el, wc, label = "BigCLAM") {
+  function overviewGraph(el, wc, label = "BigCLAM", onPick = null) {
     const css = getComputedStyle(document.documentElement), tok = n => css.getPropertyValue(n).trim();
     const dark = d3.hcl(tok("--surface-1")).l < 50;
     const colourOf = new Map(wc.list.map((c, i) => [c.cid, d3.hcl((i * 137.508) % 360, 55, dark ? 70 : 58).formatHex()]));
@@ -560,11 +609,17 @@ export function predictMode() {
     const none = nodes.filter(d => !wc.of.get(d.id)).length;
     const cap = d3.select(el).append("figcaption").attr("class", "overview-cap");
     const idle = `<span>${label} found <strong>${wc.list.length} communities</strong> among these ${nodes.length} people.
-      Each colour is one community${none ? `; <i style="background:${NONE}"></i>grey = in none (${none})` : ""}. Hover over anyone to see their community.</span>`;
+      Each colour is one community${none ? `; <i style="background:${NONE}"></i>grey = in none (${none})` : ""}. <strong>Click the graph</strong> to turn on hover mode.</span>`;
+    const idleOn = `<span>Hover mode on: hover over anyone to light up their community. Click outside the graph to turn it off.</span>`;
     cap.html(idle);
     const title = s => esc(ctxRef.db.showById.get(s)?.title ?? s);
-    dot.on("pointerenter", (ev, d) => {
+    // Hover mode (Trang): a click anywhere in the graph's box turns hover mode on: hovering a person
+    // lights up their community (the rest fades) and fills the card on the right; the last one stays
+    // lit. A click outside the box turns it off and makes every colour vibrant again.
+    let on = false;
+    function select(d) {
       const c = wc.of.get(d.id), members = new Set(c?.ids ?? [d.id]);
+      onPick?.(c, d.id, c ? colourOf.get(c.cid) : NONE);   // Details panel: show this community on the right
       // Overlaps: a member whose strongest community is another one keeps that colour as its fill,
       // so every member gets a ring in this community's colour; the caption says how many.
       const ring = c ? colourOf.get(c.cid) : null;
@@ -582,11 +637,21 @@ export function predictMode() {
            ${otherFill ? `<span class="overview-note">Communities overlap: ${otherFill} of these ${c.ids.length} ${otherFill === 1 ? "belongs" : "belong"} more strongly to another
              community, so ${otherFill === 1 ? "that dot shows" : "their dots show"} that colour. The ring marks everyone in community ${c.cid}.</span>` : ""}`
         : `<strong>${esc(nameOf(d.id))}</strong> is in no community.`}</span>`);
-    }).on("pointerleave", () => {
+    }
+    function reset() {
       dot.attr("opacity", 1).attr("r", 3.6).attr("stroke", tok("--surface-1")).attr("stroke-width", 0.8);
       line.attr("stroke-opacity", 0.35);
       cap.html(idle);
-    });
+    }
+    const setOn = v => { on = v; el.classList.toggle("hover-on", v); if (!v) reset(); };
+    dot.on("pointerenter", (ev, d) => { if (on) select(d); })
+      .on("click", (ev, d) => select(d));   // the click that turns hover mode on also picks this person
+    el.addEventListener("click", () => { if (!on) { setOn(true); cap.html(idleOn); } });
+    const away = ev => {
+      if (!el.isConnected) return document.removeEventListener("click", away);   // graph was redrawn
+      if (on && !el.contains(ev.target)) setOn(false);
+    };
+    document.addEventListener("click", away);
   }
 
   /** Guided steps: the two drawn examples: the one-show community whose members have the most
@@ -603,11 +668,95 @@ export function predictMode() {
     return c.ids.map(id => [id, by(id)]).sort((a, b) => b[1] - a[1]).slice(0, 3);
   }
 
+  /** Guided steps: one table row per community: id, size, first members, what it really is. */
+  function commRow(c) {
+    const db = ctxRef.db, title = s => esc(db.showById.get(s)?.title ?? s);
+    return `<tr><td>${c.cid}</td><td>${c.ids.length}</td>
+      <td>${c.ids.slice(0, 4).map(id => esc(nameOf(id))).join(", ")}${c.ids.length > 4 ? `, +${c.ids.length - 4}` : ""}</td>
+      <td>${c.exact ? `✓ the team of <em>${title(c.exact)}</em> (${db.showById.get(c.exact)?.year ?? ""})`
+        : `spread over ${c.shows.length} shows (the most, ${c.shows[0]?.[1] ?? 0} of ${c.ids.length}, on <em>${title(c.shows[0]?.[0])}</em>)`}</td></tr>`;
+  }
+
+  /** Details for step 4: AUC per window, plain vs weighted BigCLAM, with chance at 0.5 and this window marked. */
+  function drawWindowAuc(el) {
+    const css = getComputedStyle(document.documentElement), tok = n => css.getPropertyValue(n).trim();
+    const rows = ctxRef.db.models.auc.windows;
+    const W = el.clientWidth || 320, H = 170, m = { t: 12, r: 70, b: 24, l: 34 };
+    const x = d3.scaleLinear().domain(d3.extent(rows, d => d.cutoff - 10)).range([m.l, W - m.r]);
+    const y = d3.scaleLinear().domain([0.3, 0.8]).range([H - m.b, m.t]);
+    const svg = d3.select(el).append("svg").attr("width", W).attr("height", H)
+      .attr("role", "img").attr("aria-label", "AUC per window for plain and weighted BigCLAM");
+    for (const v of [0.4, 0.5, 0.6, 0.7]) {
+      svg.append("line").attr("x1", m.l).attr("x2", W - m.r).attr("y1", y(v)).attr("y2", y(v))
+        .attr("stroke", v === 0.5 ? tok("--text-muted") : tok("--grid")).attr("stroke-dasharray", v === 0.5 ? "3 3" : null);
+      svg.append("text").attr("x", m.l - 6).attr("y", y(v) + 3).attr("text-anchor", "end").attr("font-size", 10)
+        .attr("fill", tok("--text-muted")).text(v.toFixed(1));
+      if (v === 0.5) svg.append("text").attr("x", m.l + 4).attr("y", y(v) - 4).attr("font-size", 10)
+        .attr("fill", tok("--text-muted")).text("chance");
+    }
+    for (const t of x.ticks(5)) svg.append("text").attr("x", x(t)).attr("y", H - 6).attr("text-anchor", "middle")
+      .attr("font-size", 10).attr("fill", tok("--text-muted")).text(t);
+    const series = [["bigclam", tok("--text-muted"), "plain"], ["weighted", tok("--series-1"), "weighted"]];
+    for (const [k, colour, label] of series) {
+      const pts = rows.filter(d => d[k] != null);
+      svg.append("path").datum(pts).attr("fill", "none").attr("stroke", colour).attr("stroke-width", 2)
+        .attr("d", d3.line().x(d => x(d.cutoff - 10)).y(d => y(d[k])));
+      const last = pts.at(-1);
+      svg.append("text").attr("x", W - m.r + 6).attr("y", y(last[k]) + 4).attr("font-size", 11).attr("fill", colour).text(label);
+    }
+    const now = rows.find(d => d.cutoff === cutoff);
+    if (now) svg.append("line").attr("x1", x(cutoff - 10)).attr("x2", x(cutoff - 10)).attr("y1", m.t).attr("y2", H - m.b)
+      .attr("stroke", tok("--accent")).attr("stroke-width", 1.5);
+  }
+
+  /** Details panel, step 1: the community of the person hovered in the step 1 graph (hover mode): its number, what
+   *  it really is, and every member (strongest first) with a bar for how strongly BigCLAM ties them
+   *  to it, their shows in the window and the other communities they are in. Stays until the next hover. */
+  function commCard(c, personId, colour, wc) {
+    const el = ctxRef.panel.querySelector(".comm-card");
+    if (!el) return;
+    const { db } = ctxRef, title = s => esc(db.showById.get(s)?.title ?? s);
+    if (!c) {
+      el.innerHTML = `<p class="comm-card-head"><i style="background:${colour}"></i><strong>${esc(nameOf(personId))}</strong> is in no community
+        in ${cutoff - 10}–${cutoff - 1}.</p><p class="hint">BigCLAM didn't tie them strongly enough to any group.</p>`;
+      return;
+    }
+    const showsOf = id => [...wc.teams].filter(([, t]) => t.has(id)).map(([s]) => s);
+    const max = d3.max(c.ids, id => c.str.get(id)) || 1;
+    el.innerHTML = `<p class="comm-card-head"><i style="background:${colour}"></i><strong>Community ${c.cid}</strong>
+        <span class="roles">${c.ids.length} people · ${cutoff - 10}–${cutoff - 1}</span></p>
+      <p class="sub">${c.exact ? `Exactly the team of <em>${title(c.exact)}</em> (${db.showById.get(c.exact)?.year ?? ""}).`
+        : `Spread over ${c.shows.length} shows; the most members (${c.shows[0]?.[1] ?? 0}) were on <em>${title(c.shows[0]?.[0])}</em>.`}</p>
+      <p class="hint">Equal bars: one tight team, everyone worked with everyone. A few longer bars: a core team who kept
+        working together, plus people who passed through.</p>
+      <ol class="comm-members">${c.ids.map(id => {
+        const other = (wc.all.get(id) ?? []).filter(x => x.cid !== c.cid).map(x => x.cid), sh = showsOf(id);
+        return `<li class="${id === personId ? "on" : ""}"><span class="cm-bar"><b style="width:${Math.max(4, 100 * c.str.get(id) / max)}%;background:${colour}"></b></span>
+          <div><strong>${esc(nameOf(id))}</strong>
+            <div class="where">${sh.slice(0, 3).map(s => `<em>${title(s)}</em>`).join(", ")}${sh.length > 3 ? ` and ${sh.length - 3} more` : ""}</div>
+            ${other.length ? `<div class="where">also in ${other.length > 1 ? "communities" : "community"} ${other.join(", ")}</div>` : ""}</div></li>`;
+      }).join("")}</ol>`;
+  }
+
+  /** Details panel follows the open step (Trang): the step opened on the left picks the matching
+   *  section on the right, which scrolls into view and is marked; with no step open, nothing is dimmed. */
+  function showDetails(n, smooth = true) {
+    const panel = ctxRef.panel, sec = n ? panel.querySelector(`.pred-sec[data-for="${n}"]`) : null;
+    panel.classList.toggle("has-active", !!sec);
+    panel.querySelectorAll(".pred-sec").forEach(x => x.classList.toggle("active", x === sec));
+    panel.scrollTo({ top: sec ? sec.offsetTop - 8 : 0, behavior: smooth ? "smooth" : "auto" });
+  }
+
   /** Guided steps: the story column (covers the map). */
   function storyHtml(wc) {
     const { db } = ctxRef;
     const done = k => guide.shown.has(k) || (k === 3 && guide.guess != null);
-    const step = (n, q, body) => `<li class="guide-step${done(n) ? " done" : ""}"><div class="guide-q"><span class="guide-n">${n}</span>${q}</div>${body}</li>`;
+    // Collapsed steps (Trang): each step shows only its question and a toggle; one step is open at a
+    // time, and opening it shows that step's details on the right
+    const step = (n, q, body) => `<li class="guide-step${done(n) ? " done" : ""}${guide.open === n ? " open" : ""}">
+      <button type="button" class="guide-q" data-open="${n}" aria-expanded="${guide.open === n}"><span class="guide-n">${n}</span>
+        <span class="guide-q-text">${q}</span><span class="guide-chev" aria-hidden="true">▾</span></button>
+      ${guide.open === n ? `<div class="guide-body">${body}</div>` : ""}</li>`;
     const steps = [];
     const win = `${cutoff - 10}–${cutoff - 1}`;
     const title = s => esc(db.showById.get(s)?.title ?? s), yearOf = s => db.showById.get(s)?.year ?? "";
@@ -617,14 +766,11 @@ export function predictMode() {
     const { exEx, exMix } = examples(wc);
     const ordered = [...wc.list.filter(c => c.exact), ...wc.list.filter(c => !c.exact)];
     const rowsShown = guide.allRows ? ordered : [...wc.list.filter(c => c.exact).slice(0, 4), ...wc.list.filter(c => !c.exact).slice(0, 2)];
-    const row = c => `<tr><td>${c.cid}</td><td>${c.ids.length}</td>
-        <td>${c.ids.slice(0, 4).map(id => esc(nameOf(id))).join(", ")}${c.ids.length > 4 ? `, +${c.ids.length - 4}` : ""}</td>
-        <td>${c.exact ? `✓ the team of <em>${title(c.exact)}</em> (${yearOf(c.exact)})`
-          : `spread over ${c.shows.length} shows (the most, ${c.shows[0]?.[1] ?? 0} of ${c.ids.length}, on <em>${title(c.shows[0]?.[0])}</em>)`}</td></tr>`;
+    const row = commRow;
     steps.push(step(1, "What kinds of groups does BigCLAM find?", `
       <p class="guide-a">BigCLAM learns overlapping groups of people (communities) from who worked with whom in ${win}.
-        Below, everyone from those years: a line means two people shared a show. <strong>Hover over people</strong> to light up
-        their community. What do you notice about the groups it finds?</p>
+        Below, everyone from those years: a line means two people shared a show. <strong>Click the graph</strong>, then hover over
+        people to light up their community (click outside it to stop). What do you notice about the groups it finds?</p>
       <figure class="overview" data-overview></figure>
       ${done(1) ? `
         <p class="guide-a"><strong>Most communities that BigCLAM found are just one show's team.</strong> Across all windows, <strong>${pc.single} of ${pc.communities}</strong>
@@ -648,19 +794,19 @@ export function predictMode() {
     // skip; each answer stays hidden until that step's own button is clicked (Guided steps)
     {
       const bars = aucBars(["bigclam", "shows_together", "activity"]);
-      steps.push(step(2, "Can BigCLAM tell which pairs will work together again?", done(2)
-        ? `<p class="guide-a">No better than a coin flip. AUC is how often a pair who reunited is ranked above one who didn't;
+      // no button (Trang): the result shows as soon as the step is opened, which counts as answered
+      steps.push(step(2, "Can BigCLAM tell which pairs will work together again?",
+        `<p class="guide-a">No better than a coin flip. AUC is how often a pair who reunited is ranked above one who didn't;
             0.5 (the line) is chance. Over all ${db.models.auc.windows.length} windows:</p>${bars}
-          <p class="guide-a">Simply counting shows together, or checking that both are still working, does better. BigCLAM's communities don't predict who works together again.</p>`
-        : `<button type="button" class="btn guide-btn" data-guide="2">Compare BigCLAM with simple rules</button>`));
+          <p class="guide-a">Simply counting shows together, or checking that both are still working, does better. BigCLAM's communities don't predict who works together again.</p>`));
     }
 
     // 3. guess: partnerships, not communities
     {
       const opts = guessOptions(), best = d3.greatest(opts, o => o.rate);
       const by = BANDS.map((b, i) => d3.mean(withTeams().filter(r => r.band === i), r => r.p.bigclam));
-      steps.push(step(3, "Then what does predict a reunion? Guess first: which pair is most likely to work together again?",
-        `<p class="guide-a">Take any 10 years, say ${win}, and a pair who worked together in them. Which pair is most likely to share
+      steps.push(step(3, "Then what does predict a reunion?",
+        `<p class="guide-a"><strong>Guess first: which pair is most likely to work together again?</strong> Take any 10 years, say ${win}, and a pair who worked together in them. Which pair is most likely to share
           a show again in the following 10 years (${cutoff}–${cutoff + 9})?</p>` +
         (guide.guess == null
           ? `<div class="guide-opts">${opts.map(o => `<button type="button" class="btn guide-opt" data-guess="${o.key}">${esc(o.label)}</button>`).join("")}</div>`
@@ -680,24 +826,22 @@ export function predictMode() {
           The <strong>weighted</strong> version counts a link by team size: a show shared by a duo counts 1, by a 20-person revue only 1/19.</p>
         ${done(4) ? `
           <figure class="overview" data-overview-w></figure>
-          <p class="guide-a">Same people in the same places as in step 1; only the colours (communities) changed. Hover to compare:
+          <p class="guide-a">Same people in the same places as in step 1; only the colours (communities) changed. Click it and hover to compare:
             <strong>${pct(pw.single / pw.communities)}</strong> of weighted communities are one show's team over all windows
             (${pw.single} of ${pw.communities}), against <strong>${pct(pc.single / pc.communities)}</strong> for plain BigCLAM;
             in ${win}, ${wcw.list.filter(c => c.exact).length} of ${wcw.list.length}. More of its groups reach across shows.</p>
           <p class="guide-a">And it predicts better (AUC over all ${db.models.auc.windows.length} windows; 0.5 is chance):</p>
           ${aucBars(["weighted", "bigclam", "shows_together", "activity"])}
           <p class="guide-a guide-take">Weighting by team size turns BigCLAM from a coin flip into something as good as counting shows
-            together, but still not as good as "both still working". We tried it after plain BigCLAM failed, so it doesn't change the answer above.</p>`
+            together, but still not as good as "both still working". Treat it as a promising lead, not a settled answer.</p>`
         : `<button type="button" class="btn guide-btn" data-guide="4">Show me the weighted version</button>`}`));
     }
     const answered = [1, 2, 3, 4].filter(done).length;
     return `<div class="story-inner">
       <h2>Do BigCLAM's communities predict who works together again?</h2>
-      <p class="sub">Three questions and a what-if; answer them in any order. Window: ${win}; move the timeline to change it.</p>
-      <div class="guide-progress"><strong>4 questions</strong> · ${answered} answered
-        <ol class="guide-toc">${["What kinds of groups does BigCLAM find?", "Can BigCLAM tell which pairs will work together again?",
-          "Then what does predict a reunion?", "What if BigCLAM knew how big each team was?"].map((q, i) =>
-          `<li class="${done(i + 1) ? "done" : ""}"><button type="button" class="link-btn" data-goto="${i + 1}">${q}</button>${done(i + 1) ? " ✓" : ""}</li>`).join("")}</ol></div>
+      <p class="sub">Three questions and a what-if; open them in any order, and each one's details appear on the right.
+        Window: ${win}; move the timeline to change it.</p>
+      <div class="guide-progress"><strong>4 questions</strong> · ${answered} answered</div>
       <ol class="guide">${steps.join("")}</ol>
       <p class="guide-a">Now explore on your own: every chart is in the panel on the right.
         ${answered ? `<button type="button" class="link-btn guide-reset">Start over</button>` : ""}</p></div>`;
@@ -714,17 +858,26 @@ export function predictMode() {
     if (fig && exEx) miniGraph(fig, exEx, wc.teams);
     if (fig2 && exMix) miniGraph(fig2, exMix, wc.teams);
     const ov = story.querySelector("[data-overview]");
-    if (ov) overviewGraph(ov, wc);
+    if (ov) overviewGraph(ov, wc, "BigCLAM", (c, id, colour) => commCard(c, id, colour, wc));
     const ovw = story.querySelector("[data-overview-w]");   // step 4: same layout, weighted communities
     if (ovw) overviewGraph(ovw, windowCommunities("weighted"), "Weighted BigCLAM");
-    const redraw = n => { renderStory(); story.querySelectorAll(".guide-step")[n - 1]?.scrollIntoView({ behavior: "smooth", block: "nearest" }); };
+    // scroll only the story column to step n (scrollIntoView would also scroll the page)
+    const toStep = n => { const el = story.querySelectorAll(".guide-step")[n - 1];
+      if (el) story.scrollTo({ top: story.scrollTop + el.getBoundingClientRect().top - story.getBoundingClientRect().top - 8, behavior: "smooth" }); };
+    const redraw = n => { renderStory(); toStep(n); };
+    // open / close a step: the right panel shows the open step's details
+    story.querySelectorAll("[data-open]").forEach(b => b.addEventListener("click", () => {
+      const n = +b.dataset.open;
+      guide.open = guide.open === n ? 0 : n;
+      if (guide.open === 2) guide.shown.add(2);   // step 2 has no button: opening it answers it
+      renderStory();
+      if (guide.open) toStep(n);
+      showDetails(guide.open);
+    }));
     story.querySelectorAll("[data-guide]").forEach(b => b.addEventListener("click", () => { guide.shown.add(+b.dataset.guide); redraw(+b.dataset.guide); }));
     story.querySelectorAll("[data-guess]").forEach(b => b.addEventListener("click", () => { guide.guess = b.dataset.guess; redraw(3); }));
-    // the outline: jump to a step
-    story.querySelectorAll("[data-goto]").forEach(b => b.addEventListener("click", () =>
-      story.querySelectorAll(".guide-step")[+b.dataset.goto - 1]?.scrollIntoView({ behavior: "smooth", block: "start" })));
     story.querySelector(".guide-rows")?.addEventListener("click", () => { guide.allRows = !guide.allRows; renderStory(); });
-    story.querySelector(".guide-reset")?.addEventListener("click", () => { guide.shown.clear(); guide.guess = null; guide.allRows = false; renderStory(); story.scrollTop = 0; });
+    story.querySelector(".guide-reset")?.addEventListener("click", () => { guide.shown.clear(); guide.guess = null; guide.allRows = false; guide.open = 0; renderStory(); story.scrollTop = 0; showDetails(0); });
   }
 
   /** Guided steps: the story covers the map; the map stays in the layout, invisible, so stage.js keeps sizing it. */
@@ -761,42 +914,71 @@ export function predictMode() {
     const base = w ? w.reunited / w.pairs : 0;
     const tieTop = ranked.filter(p => p[score] === ranked[0]?.[score]).length;
     const tieMost = d3.greatest(d3.rollups(ranked, v => v.length, p => p[score]), d => d[1]);
+    // Details panel (Trang): four sections, one per story step, in the story's order; the panel
+    // scrolls to the section of the open step (showDetails). Ruby's charts and lists are
+    // unchanged, only grouped; step 4 adds AUC per window (plain vs weighted) and the weighted communities.
+    const wcw = windowCommunities("weighted");
+    const sec = (n, title, body) => `<section class="pred-sec" data-for="${n}"><p class="pred-sec-tag">Details · step ${n}</p><h3>${title}</h3>${body}</section>`;
     panel.innerHTML = `
-      <h2>Who works together again?</h2>
-      <p class="sub">Every pair who shared a show in ${cutoff - 10}–${cutoff - 1} gets a score from that window only.
-        Did they share a show in ${cutoff}–${cutoff + 9}? A good score ranks the pairs who did near the top.</p>
-      <p class="hint">${"" /* Guided steps */}The story is on the left. Everything here is for exploring on your own.</p>
-      <div class="seg score-seg" role="group" aria-label="Score">
-        ${db.models.scores.map(k => `<button type="button" data-score="${k}" aria-pressed="${k === score}">${esc(SCORE_INFO[k].label)}</button>`).join("")}
-      </div>
-      <p class="hint">${esc(info.text)}</p>
-      ${"" /* Guided steps: the "Map: top pairs / communities" switch is gone (no map on this tab) */}
-      <h3>How well each score ranks (AUC)</h3>
-      <div class="auc-wrap"></div>
-      <p class="hint">Bar: this window. Tick: all ${db.models.auc.windows.length} windows pooled. AUC is how often a pair who reunited
-        outranks one who didn't; 0.5 is a coin flip. Click a row to switch score.</p>
-      <h3>Does a higher score mean more reunions?</h3>
-      <div class="level-wrap"></div>
-      <p class="hint">All windows, ${db.models.pairs.length.toLocaleString()} pairs; ${pct(d3.mean(db.models.pairs, p => +(p.reunion_shows > 0)))} reunite overall.</p>
-      ${commBlock()}
-      <h3>It's the pair, not the team</h3>
-      <p class="sub">Why communities miss: big teams (revues, many writers) make dense communities, so BigCLAM scores
-        their pairs high, but those pairs rarely work together again. Compare the two charts for each score.</p>
-      <div class="team-wrap"></div>
-      <p class="team-read hint"></p>
-      <h3>Partnerships predict reunions</h3>
-      <div class="heat-wrap"></div>
-      <p class="heat-read hint"></p>
-      <h3>Top ${TOP} pairs, ${cutoff - 10}–${cutoff - 1}</h3>
-      <p class="pred-sum"><strong>${hits} of ${TOP}</strong> worked together again, against ${pct(base)} of all
-        ${w?.pairs ?? ranked.length} pairs in this window${base ? ` (${(hits / TOP / base).toFixed(1)}×)` : ""}.
-        ${tieTop > TOP ? `<br>${tieTop} pairs tie at the top score, so this top ${TOP} is partly arbitrary.` : ""}
-        ${tieMost && tieMost[1] > ranked.length / 2 ? `<br>${pct(tieMost[1] / ranked.length)} of pairs have the same score (${info.fmt(tieMost[0])}): the score can't tell them apart.` : ""}</p>
-      <p class="hint">${"" /* No map (Trang): the legend described map marks and arcs; now it describes the list */}✓ = worked together
-        again in ${cutoff}–${cutoff + 9}, with the show; ✗ = did not. Click a pair to open both careers.</p>
-      <ol class="pair-list event-list">${top.map(pairRow).join("")}</ol>
-      <h3>Missed: reunited, but ranked low</h3>
-      <ol class="pair-list event-list missed">${missed.map(pairRow).join("") || `<li class="none">No pair reunited in this window.</li>`}</ol>`;
+      <h2>Details</h2>
+      <p class="sub">This panel follows the story on the left: as you read a step, its details appear here.
+        Window: ${cutoff - 10}–${cutoff - 1}; each pair is scored from these years and checked against ${cutoff}–${cutoff + 9}.</p>
+      ${sec(1, "Who is in this community?", `<div class="comm-card"><p class="hint">Click the graph on the left, then hover over anyone:
+        their community's number and everyone in it appear here, and stay until you hover over someone else.</p></div>`)}
+      ${sec(2, "How well each score ranks the pairs", `
+        <div class="seg score-seg" role="group" aria-label="Score">
+          ${db.models.scores.map(k => `<button type="button" data-score="${k}" aria-pressed="${k === score}">${esc(SCORE_INFO[k].label)}</button>`).join("")}
+        </div>
+        <p class="hint">${esc(info.text)}</p>
+        <h4>Where the reunions land, ${cutoff - 10}–${cutoff - 1}</h4>
+        <div class="strip-wrap"></div>
+        <p class="strip-read hint"></p>
+        <h4>AUC</h4>
+        <div class="auc-wrap"></div>
+        <p class="hint">Bar: this window. Tick: all ${db.models.auc.windows.length} windows pooled. AUC is how often a pair who reunited
+          outranks one who didn't; 0.5 is a coin flip. Click a row to switch score.</p>
+        <h4>Does a higher score mean more reunions?</h4>
+        <div class="level-wrap"></div>
+        <p class="hint">All windows, ${db.models.pairs.length.toLocaleString()} pairs; ${pct(d3.mean(db.models.pairs, p => +(p.reunion_shows > 0)))} reunite overall.</p>`)}
+      ${sec(3, "What predicts a reunion", `
+        <h4>It's the pair, not the team</h4>
+        <p class="sub">Why communities miss: big teams (revues, many writers) make dense communities, so BigCLAM scores
+          their pairs high, but those pairs rarely work together again. Compare the two charts for each score.</p>
+        <div class="team-wrap"></div>
+        <p class="team-read hint"></p>
+        <h4>Partnerships predict reunions</h4>
+        <div class="heat-wrap"></div>
+        <p class="heat-read hint"></p>
+        <h4>Top ${TOP} pairs, ${cutoff - 10}–${cutoff - 1}, by ${esc(info.label.toLowerCase())}</h4>
+        <p class="pred-sum"><strong>${hits} of ${TOP}</strong> worked together again, against ${pct(base)} of all
+          ${w?.pairs ?? ranked.length} pairs in this window${base ? ` (${(hits / TOP / base).toFixed(1)}×)` : ""}.
+          ${tieTop > TOP ? `<br>${tieTop} pairs tie at the top score, so this top ${TOP} is partly arbitrary.` : ""}
+          ${tieMost && tieMost[1] > ranked.length / 2 ? `<br>${pct(tieMost[1] / ranked.length)} of pairs have the same score (${info.fmt(tieMost[0])}): the score can't tell them apart.` : ""}</p>
+        <p class="hint">✓ = worked together again in ${cutoff}–${cutoff + 9}, with the show; ✗ = did not. Click a pair to open both careers.</p>
+        <ol class="pair-list event-list">${top.map(pairRow).join("")}</ol>
+        <h4>Missed: reunited, but ranked low</h4>
+        <ol class="pair-list event-list missed">${missed.map(pairRow).join("") || `<li class="none">No pair reunited in this window.</li>`}</ol>`)}
+      ${sec(4, "Weighted BigCLAM", `
+        <p class="sub">A link from a show counts 1 ÷ (team size − 1): 1 for a duo, 1/19 for a 20-person revue.</p>
+        <h4>AUC in every window</h4>
+        <div class="wauc-wrap"></div>
+        <p class="hint">${(() => {   // counted from the data, not assumed
+          const ws = db.models.auc.windows.filter(d => d.bigclam != null && d.weighted != null);
+          const better = ws.filter(d => d.weighted > d.bigclam).length, above = ws.filter(d => d.weighted > 0.5).length;
+          const plainAbove = ws.filter(d => d.bigclam > 0.5).length;
+          return `Weighted (red) beats plain (grey) in ${better} of ${ws.length} windows and is above chance in ${above}; plain is above chance in ${plainAbove}.`;
+        })()} Gold line: this window.</p>
+        <h4>Weighted communities, ${cutoff - 10}–${cutoff - 1}</h4>
+        <p class="hint">${wcw.list.filter(c => c.exact).length} of ${wcw.list.length} are one show's team (plain BigCLAM: ${comm?.check ? `${comm.check.single} of ${comm.check.communities}` : "–"}).</p>
+        <table class="comm-table"><thead><tr><th>Community</th><th>People</th><th>Who's in it</th><th>What it really is</th></tr></thead>
+          <tbody>${wcw.list.slice(0, 8).map(commRow).join("")}</tbody></table>
+        ${wcw.list.length > 8 ? `<p class="hint">The 8 largest of ${wcw.list.length}.</p>` : ""}`)}`;
+    drawWindowAuc(panel.querySelector(".wauc-wrap"));
+    const st = drawStrip(panel.querySelector(".strip-wrap"));
+    panel.querySelector(".strip-read").innerHTML = `Each row lines up this window's ${st.n} pairs from highest score (left) to lowest (right).
+      <strong>Gold = one of the ${st.nRe} pairs who worked together again</strong> in ${cutoff}–${cutoff + 9}. A score that predicts
+      reunions bunches the gold on the left; gold spread evenly is a coin flip. Grey shading = pairs tied on the same score (the score
+      can't order them, so their gold is spread evenly). Number on the right: this window's AUC. Click a row to pick that score.`;
     drawAuc(panel.querySelector(".auc-wrap"));
     drawLevels(panel.querySelector(".level-wrap"));
     const by = drawTeamSize(panel.querySelector(".team-wrap"));
@@ -816,6 +998,7 @@ export function predictMode() {
     panel.querySelectorAll(".seg button[data-method]").forEach(b => b.addEventListener("click", () => go({ method: b.dataset.method })));
     // No map (Trang): hovering the communities list used to highlight them on the map; nothing to do now
     renderStory();   // Guided steps: the story follows the window
+    requestAnimationFrame(() => showDetails(guide.open, false));   // Details panel: line up with the open step
     const all = [...top, ...missed];
     panel.querySelectorAll(".pair-list li[data-key]").forEach(li => {
       const d = all.find(x => x.person_a + x.person_b === li.dataset.key);
