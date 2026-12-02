@@ -565,3 +565,10 @@ svg.chart .cdot.picked { stroke: var(--text-primary); stroke-width: 2.5; }
 .overview-cap i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
 .overview-note { display: block; margin-top: 2px; color: var(--text-muted); font-size: 12px; }
 
+/* Tab groups (Trang): "Explore" and "Findings" labels above the tabs (stage.js) */
+.mode-group { display: flex; flex-direction: column; }
+.mode-group + .mode-group { margin-left: 18px; padding-left: 18px; border-left: 1px solid var(--border); }
+.mode-group-label { font-size: 11px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--text-secondary); padding: 0 14px 2px; }
+.mode-group-tabs { display: flex; flex-wrap: wrap; gap: 2px; }
+@media (max-width: 700px) { .mode-group + .mode-group { margin-left: 0; padding-left: 0; border-left: 0; } }

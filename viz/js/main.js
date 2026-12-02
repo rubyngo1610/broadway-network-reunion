@@ -11,12 +11,18 @@ import { predictMode } from "./modes/predict.js";
 import { graphMode } from "./modes/graph.js";   // Collaboration graph tab (prototype)
 import { renderDataCheck } from "./views/dataCheck.js";
 
+// Tab order and groups (Trang, 2026-12-01): free exploration first (Shows, Cohort & Career,
+// Collaboration graph), then the guided findings (Chance = H1, Predict = H3). The tab bar
+// (stage.js) shows each group under its label.
+const inGroup = (group, ...modes) => modes.map(m => Object.assign(m, { group }));
 const MODES = [
-  showsMode(),
-  cohortCareerMode(),   // cohort map and career map side by side; click a cohort member to follow them
-  chanceMode(),
-  predictMode(),
-  graphMode(),          // Collaboration graph tab (prototype): people linked by shared shows, no map
+  ...inGroup("Explore",
+    showsMode(),
+    cohortCareerMode(),   // cohort map and career map side by side; click a cohort member to follow them
+    graphMode()),         // Collaboration graph tab (prototype): people linked by shared shows, no map
+  ...inGroup("Findings",
+    chanceMode(),
+    predictMode()),
 ];
 // old page names still work
 const ALIASES = { showmap: "shows", trajectory: "cohort", career: "cohort" };

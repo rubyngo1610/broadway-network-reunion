@@ -923,6 +923,11 @@ The show map will show where teams worked within NYC as time passes, so each sho
 - **Optional epilogue:** weighted BigCLAM (team-size weights) recovers some signal (AUC 0.64); could be a short "what if" after step 3.
 - ~~**Hidden map still drawing**~~ Done: Predict no longer creates its map layer, zoom listener or zoom-to (`drawMap()` is no longer called); the story still follows the timeline.
 
+## 2026-12-01: Tab order (Trang)
+
+- Tabs now run Shows, Cohort & Career, Collaboration graph, Chance, Predict (`MODES` in `viz/js/main.js`): the three free-exploration tabs sit together, then the two guided findings (H1, then H3).
+- The tab bar shows the two groups under small labels, **Explore** and **Findings**, with a thin divider between them. Each mode gets a `group` in `main.js`; `stage.js` (Ruby's) draws the labels (marked "Tab groups"); styles in `style.css`.
+
 ## Open items (as of 2026-11-09)
 
 - **Original-production flag:** in the spotchecks, about 8 of 50 credits had an "unknown" flag the article answers. Surname-only names remain ("Kidd", "Robbins", "Hamlin").

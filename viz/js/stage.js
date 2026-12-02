@@ -28,8 +28,11 @@ export function createStage(el, db, modes, { startYear = 1927 } = {}) {
   el.innerHTML = `
     <div class="stage">
       <nav class="mode-bar" aria-label="Views">
-        ${modes.map(m => `<a href="#${m.id}" data-mode="${m.id}">
-          <span class="mode-label">${m.label}</span><span class="mode-cap">${m.caption}</span></a>`).join("")}
+        ${/* Tab groups (Trang): modes with a `group` label are drawn under that label, in order */
+          d3.groups(modes, m => m.group ?? "").map(([group, ms]) => `<div class="mode-group" role="group"${group ? ` aria-label="${group}"` : ""}>
+          ${group ? `<span class="mode-group-label">${group}</span>` : ""}<div class="mode-group-tabs">
+          ${ms.map(m => `<a href="#${m.id}" data-mode="${m.id}">
+          <span class="mode-label">${m.label}</span><span class="mode-cap">${m.caption}</span></a>`).join("")}</div></div>`).join("")}
       </nav>
       <div class="stage-map"></div>
       <div class="timeline">
