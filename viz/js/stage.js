@@ -28,12 +28,14 @@ export function createStage(el, db, modes, { startYear = 1927 } = {}) {
   el.innerHTML = `
     <div class="stage">
       <nav class="mode-bar" aria-label="Views">
+        <div class="brand-mini" title="How creative teams form, disperse and reunite"><span class="brand-title">Broadway<br>Reunions</span></div>
         ${/* Tab groups (Trang): modes with a `group` label are drawn under that label, in order */
           d3.groups(modes, m => m.group ?? "").map(([group, ms]) => `<div class="mode-group" role="group"${group ? ` aria-label="${group}"` : ""}>
           ${group ? `<span class="mode-group-label">${group}</span>` : ""}<div class="mode-group-tabs">
           ${ms.map(m => `<a href="#${m.id}" data-mode="${m.id}">
           <span class="mode-label">${m.label}</span><span class="mode-cap">${m.caption}</span></a>`).join("")}</div></div>`).join("")}
       </nav>
+      <p class="mode-howto"></p>
       <div class="stage-map"></div>
       <div class="timeline">
         <label for="tl-year">Year</label>
@@ -48,6 +50,7 @@ export function createStage(el, db, modes, { startYear = 1927 } = {}) {
         <div class="split-map split-map-r"></div>
         <aside class="stage-panel split-panel split-panel-r panel"></aside>
       </div>
+      <div class="split-bottom panel" hidden></div>
     </div>`;
 
   const mapEl = el.querySelector(".stage-map");
@@ -73,12 +76,25 @@ export function createStage(el, db, modes, { startYear = 1927 } = {}) {
 
   // --- split layout: built the first time a split mode opens (it must be visible to be measured) ---
   const splitEl = el.querySelector(".split-area");
+  const bottomEl = el.querySelector(".split-bottom");   // full-width row under the split view (career timeline)
+  /** Map height for the split view: scrolled so the line under the tabs sits at the top of the
+   *  screen, the description, timeline, maps and career timeline exactly fill it, and the
+   *  page ends there (no scrolling further). */
+  function splitHeight() {
+    const top = r => r.getBoundingClientRect().top + window.scrollY;
+    const line = el.querySelector(".mode-bar").getBoundingClientRect().bottom + window.scrollY;
+    const above = top(splitEl) - line;                         // description + timeline + gaps
+    const bottom = bottomEl.hidden ? 0 : bottomEl.offsetHeight + 12;
+    const view = el.closest(".view");
+    const below = view ? parseFloat(getComputedStyle(view).paddingBottom) : 0;
+    return Math.round(Math.max(300, window.innerHeight - above - bottom - below));
+  }
   let split = null;
   function ensureSplit() {
     if (split) return split;
     const side = (mapBox, panelEl, isRight) => {
       // fill the screen below the timeline (no gap under the maps); the panels match this height
-      const h = Math.max(520, fitHeight(mapBox));
+      const h = splitHeight();
       splitEl.style.setProperty("--split-h", `${h}px`);
       const m = createManhattanMap(mapBox, db, { height: h });
       const th = drawTheatres(m, db, {
@@ -92,7 +108,7 @@ export function createStage(el, db, modes, { startYear = 1927 } = {}) {
     split = {
       // left side drives the shared timeline; the right side follows it
       left: { ...ctx, ...l },
-      right: { ...ctx, ...r, setYear: () => {}, setRange: () => {} },
+      right: { ...ctx, ...r, bottom: bottomEl, setYear: () => {}, setRange: () => {} },   // bottom: full-width row under both sides
     };
     return split;
   }
@@ -100,6 +116,7 @@ export function createStage(el, db, modes, { startYear = 1927 } = {}) {
     el.querySelector(".stage").classList.toggle("is-split", isSplit);
     el.closest(".view")?.classList.toggle("wide", isSplit);
     splitEl.hidden = !isSplit;
+    bottomEl.hidden = !isSplit;
     mapEl.hidden = panel.hidden = isSplit;
     if (isSplit) ensureSplit();
   }
@@ -147,6 +164,8 @@ export function createStage(el, db, modes, { startYear = 1927 } = {}) {
       el.querySelectorAll(".mode-bar a").forEach(a =>
         a.dataset.mode === next.id ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
       timeline.classList.toggle("off", !next.usesYear);
+      // how to use this tab; {play} becomes a small copy of the Play button (the text is our own, not data)
+      el.querySelector(".mode-howto").innerHTML = (next.howto || "").replace("{play}", `<span class="howto-btn">▶ Play</span>`);
       if (!next.usesYear) stop();
       slider.disabled = playBtn.disabled = !next.usesYear;
       setLayout(!!next.split);
@@ -193,7 +212,7 @@ export function createStage(el, db, modes, { startYear = 1927 } = {}) {
       });
     }
     if (split && !splitEl.hidden) {
-      const h = Math.max(520, fitHeight(splitEl));
+      const h = splitHeight();
       splitEl.style.setProperty("--split-h", `${h}px`);
       for (const side of [split.left, split.right]) side.map.resize(side.map.svg.node().parentNode.clientWidth, h);
     }

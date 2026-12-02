@@ -112,24 +112,8 @@ body {
   flex-direction: column;
 }
 
-.site-header {
-  display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between;
-  gap: 12px 24px; padding: 22px 24px 12px;
-  border-bottom: 3px double var(--rule);
-}
-.brand h1 {
-  margin: 0; font-family: var(--font-display); font-weight: 700; font-size: 30px;
-  letter-spacing: 0.01em; line-height: 1.05;
-}
-.brand h1::after {           /* gold marquee bar under the title */
-  content: ""; display: block; width: 56px; height: 3px; margin-top: 6px; background: var(--accent);
-}
-.tagline {
-  margin: 6px 0 0; color: var(--text-secondary); font-size: 13px;
-  text-transform: uppercase; letter-spacing: 0.12em;
-}
 h2, h3 { font-family: var(--font-display); font-weight: 700; }
-.view { flex: 1; padding: 20px 24px; max-width: 1200px; width: 100%; margin: 0 auto; }
+.view { flex: 1; padding: 10px 24px 12px; max-width: 1760px; width: 100%; margin: 0 auto; }
 .loading, .error { color: var(--text-secondary); }
 .error { color: #d03b3b; }
 
@@ -201,12 +185,18 @@ svg.map .theatre-label { fill: var(--text-primary); font-size: 11px; pointer-eve
 .stage {
   display: grid; gap: 10px 16px; align-items: start;
   grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr);
-  grid-template-areas: "modes modes" "time panel" "map panel";
+  grid-template-areas: "modes modes" "howto panel" "time panel" "map panel";
 }
 @media (max-width: 900px) {
-  .stage { grid-template-columns: minmax(0, 1fr); grid-template-areas: "modes" "time" "map" "panel"; }
+  .stage { grid-template-columns: minmax(0, 1fr); grid-template-areas: "modes" "howto" "time" "map" "panel"; }
 }
-.mode-bar { grid-area: modes; display: flex; flex-wrap: wrap; gap: 2px; border-bottom: 1px solid var(--border); }
+.mode-bar { grid-area: modes; display: flex; flex-wrap: wrap; gap: 2px; align-items: flex-end; border-bottom: 1px solid var(--border); }
+/* small site title at the left of the tab bar (replaces the old banner): a playbill-style badge,
+   filled so it doesn't read as another tab */
+.brand-mini { align-self: center; margin: 0 18px 4px 0; padding: 6px 11px 7px; background: var(--text-primary); color: var(--page);
+  border-radius: 3px; box-shadow: inset 0 0 0 2px var(--text-primary), inset 0 0 0 3px var(--accent); }
+.brand-mini .brand-title { display: block; font: 700 14px/1.05 var(--font-display); letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; }
+@media (max-width: 900px) { .brand-mini { margin-bottom: 6px; } }
 .mode-bar a {
   display: flex; flex-direction: column; gap: 1px; padding: 8px 14px 9px; text-decoration: none;
   color: var(--text-secondary); border-radius: var(--radius) var(--radius) 0 0;
@@ -217,6 +207,11 @@ svg.map .theatre-label { fill: var(--text-primary); font-size: 11px; pointer-eve
 .mode-bar a:hover { color: var(--text-primary); background: var(--surface-1); }
 .mode-bar a[aria-current="page"] { color: var(--text-primary); background: var(--surface-1); box-shadow: inset 0 -3px 0 var(--accent); }
 .stage-map { grid-area: map; min-width: 0; }
+/* one line per tab on how to use it, above the timeline */
+.mode-howto { grid-area: howto; margin: 0; font-size: 14px; color: var(--text-secondary); }
+.mode-howto:empty { display: none; }
+.mode-howto .howto-btn { display: inline-block; padding: 0 7px; border: 1px solid var(--text-primary); border-radius: 4px; background: var(--surface-1);
+  color: var(--text-primary); font-size: 12.5px; font-weight: 600; line-height: 1.5; white-space: nowrap; }
 .stage-panel { grid-area: panel; align-self: start; margin: 0; position: relative; height: var(--panel-h, var(--stage-h, 720px)); max-height: var(--panel-h, var(--stage-h, 720px)); overflow: auto; box-sizing: border-box; }
 .stage-panel .list-title { margin: 14px 0 6px; font-size: 16px; }
 .stage-panel .map-note { font-size: 14px; color: var(--text-secondary); }
@@ -311,12 +306,23 @@ svg.chart .tl-dot.active { r: 8; }
 .placeholder { color: var(--text-secondary); }
 .placeholder h2 { color: var(--text-primary); }
 
-.site-footer {
-  display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px;
-  padding: 12px 24px; color: var(--text-muted); font-size: 12px; border-top: 1px solid var(--border);
-}
+/* site info (replaces the footer): "i" button at the right end of the tab bar, details on hover/focus */
+.view { position: relative; }
+.site-info { position: absolute; top: 22px; right: 24px; z-index: 20; }
+.site-info-btn { width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--border); background: var(--surface-1);
+  color: var(--text-secondary); font: italic 700 14px/1 var(--font-display); cursor: help; padding: 0; }
+.site-info-btn:hover, .site-info:focus-within .site-info-btn { color: var(--text-primary); border-color: var(--text-secondary); }
+.site-info-pop { position: absolute; right: 0; top: 100%; padding-top: 6px; display: none; white-space: nowrap;
+  font-size: 12px; color: var(--text-secondary); }
+.site-info-pop::before { content: ""; position: absolute; inset: 6px 0 0 0; z-index: -1; background: var(--surface-1);
+  border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 2px 8px rgb(0 0 0 / .15); }
+.site-info-pop > div { padding: 0 12px; line-height: 1.6; }
+.site-info-pop > div:first-child { padding-top: 8px; } .site-info-pop > div:last-child { padding-bottom: 8px; }
+.site-info:hover .site-info-pop, .site-info:focus-within .site-info-pop { display: block; }
+.mode-bar { padding-right: 36px; }   /* room for the "i" button */
 @media (max-width: 600px) {
-  .site-header, .view, .site-footer { padding-left: 16px; padding-right: 16px; }
+  .view { padding-left: 16px; padding-right: 16px; }
+  .site-info { right: 16px; }
 }
 
 /* cohort mode */
@@ -363,15 +369,37 @@ svg.chart .cohort-pen text { font-size: 10px; letter-spacing: 0.08em; text-trans
 .event-list .yr { font-variant-numeric: tabular-nums; color: var(--text-secondary); font-weight: 600; }
 
 /* career: on-map key, so who is who stays visible while the panel scrolls */
-.career-key { position: absolute; top: 10px; left: 10px; max-width: min(260px, 55%); display: grid; gap: 7px;
-  padding: 8px 10px; background: color-mix(in srgb, var(--surface-1) 90%, transparent); border: 1px solid var(--border);
-  border-radius: var(--radius); box-shadow: 0 1px 4px rgb(0 0 0 / .12); pointer-events: none; font-size: 12px; line-height: 1.3; }
-.career-key .key-row { display: flex; gap: 8px; align-items: flex-start; }
-.career-key .chip-line { flex: none; margin-top: 5px; }
-.career-key .key-name { font-weight: 700; color: var(--text-primary); }
-.career-key .key-role { color: var(--text-secondary); text-transform: capitalize; }
-.career-key .key-now { color: var(--text-muted); }
+.career-key { position: absolute; top: 8px; left: 8px; width: max-content; max-width: calc(100% - 70px);   /* fits its text; stops short of the zoom buttons */
+  display: grid; gap: 4px;
+  padding: 5px 8px; background: color-mix(in srgb, var(--surface-1) 88%, transparent); border: 1px solid var(--border);
+  border-radius: var(--radius); box-shadow: 0 1px 3px rgb(0 0 0 / .1); pointer-events: none; font-size: 11px; line-height: 1.25; }
+.career-key .key-row { display: flex; gap: 6px; align-items: flex-start; }
+.career-key .key-row > div { min-width: 0; }
+.career-key .chip-line { flex: none; margin-top: 4px; }
+.career-key .chip-line line { stroke-width: 2.5; }
+.career-key .key-name { font-weight: 700; color: var(--text-primary); overflow-wrap: anywhere; }
+.career-key .key-role { font-weight: 400; color: var(--text-secondary); text-transform: capitalize; }
+.career-key .key-now { color: var(--text-muted); overflow-wrap: anywhere; }
 @media (max-width: 640px) { .career-key .key-now { display: none; } }
+/* career timeline: full-width row under the split view (.split-bottom), always visible */
+.split-bottom .strip-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; }
+.split-bottom h3 { margin: 0; font-size: 14px; }
+.split-bottom .strip-note { color: var(--text-muted); font-size: 11px; }
+.split-bottom .strip-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin: 0 4px 0 10px; vertical-align: 0;
+  background: var(--surface-1); border: 1.5px solid var(--text-secondary); }
+.split-bottom .strip-dot:first-child { margin-left: 0; }
+.split-bottom .strip-empty { display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 20px;
+  color: var(--text-muted); font-size: 14px; }
+.split-bottom svg { display: block; max-width: 100%; height: auto; }
+.split-bottom .lane-guide { stroke: var(--grid); stroke-dasharray: 2 3; }
+.split-bottom .strip-name { fill: var(--text-primary); font-size: 12px; font-weight: 600; }
+.split-bottom .story { fill: none; stroke: var(--pc); stroke-width: 2.5; stroke-dasharray: var(--dash); stroke-linecap: round; stroke-linejoin: round; }
+.split-bottom .story.faint { opacity: 0.22; }
+.split-bottom .meet { fill: var(--surface-1); stroke: var(--text-secondary); stroke-width: 1.5; cursor: default; }
+.split-bottom .meet.future { opacity: 0.3; }
+.split-bottom .cursor { stroke: var(--text-primary); stroke-width: 1; stroke-dasharray: 3 2; opacity: 0.55; }
+.split-bottom .axis text { fill: var(--text-muted); font-size: 10px; }
+.split-bottom .axis path, .split-bottom .axis line { stroke: var(--border); }
 
 /* small charts in the panel (chance, predict) */
 svg.chart .grid line { stroke: var(--grid); stroke-width: 1; }
@@ -454,8 +482,10 @@ svg.chart .cdot.picked { stroke: var(--text-primary); stroke-width: 2.5; }
 .link-btn { background: none; border: 0; padding: 0; font: inherit; color: var(--accent-ink); text-decoration: underline; cursor: pointer; }
 
 /* split view (Cohort & Career): panel | map | map | panel, on a wider page */
-.view.wide { max-width: 1760px; }
-.stage.is-split { grid-template-columns: minmax(0, 1fr); grid-template-areas: "modes" "time" "split"; }
+.view.wide { max-width: 1760px; }   /* every view is wide now, so the tab bar stays put when switching */
+.stage.is-split { grid-template-columns: minmax(0, 1fr); grid-template-areas: "modes" "howto" "time" "split" "bottom"; }
+.split-bottom { grid-area: bottom; margin: 0; padding: 6px 14px 2px; min-width: 0; }
+.split-bottom[hidden] { display: none; }
 .split-area { grid-area: split; display: grid; gap: 12px; align-items: start;
   grid-template-columns: minmax(250px, 300px) minmax(0, 1fr) minmax(0, 1fr) minmax(250px, 300px); }
 .split-area[hidden] { display: none; }
@@ -571,6 +601,13 @@ svg.chart .cdot.picked { stroke: var(--text-primary); stroke-width: 2.5; }
 .mode-group-label { font-size: 11px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase;
   color: var(--text-secondary); padding: 0 14px 2px; }
 .mode-group-tabs { display: flex; flex-wrap: wrap; gap: 2px; }
+/* laptop widths: tighten the tabs so the badge and all five tabs stay on one row */
+@media (max-width: 1450px) {
+  .mode-bar a { padding: 8px 10px 9px; }
+  .mode-bar .mode-cap { font-size: 10px; letter-spacing: 0.06em; }
+  .mode-group + .mode-group { margin-left: 10px; padding-left: 10px; }
+  .brand-mini { margin-right: 10px; }
+}
 @media (max-width: 700px) { .mode-group + .mode-group { margin-left: 0; padding-left: 0; border-left: 0; } }
 .guide-tag { margin-left: 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); }
 /* Guided steps: all steps listed; unanswered ones quieter, a progress line above them */

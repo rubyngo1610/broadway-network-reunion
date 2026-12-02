@@ -63,7 +63,9 @@ function buildCohort(db, from) {
   return { from, teams, members: [...members.values()], events, reunionShows, end };
 }
 
-export function cohortMode({ onPick = null } = {}) {
+export function cohortMode({ onPick = null, endAtLeast = null } = {}) {
+  // endAtLeast(): a later year the timeline must reach (Cohort & Career: the end of the careers shown)
+  const endOf = () => Math.max(from, cohort.end, endAtLeast?.() ?? 0);
   let root = null, pen = null, labelG = null, offZoom = null, ctxRef = null;
   let cohort = null, from = null, year = null, focus = null;
   // coming back from a career: the person clicked, and the map zoom and panel scroll when we left
@@ -315,8 +317,8 @@ export function cohortMode({ onPick = null } = {}) {
       .on("pointerleave", hideTooltip)
       .on("click", (ev, m) => pick(m.id));
     fillPanel();
-    ctx.setRange([from, Math.max(from, cohort.end)]);
-    const y = yearFromUrl && yearFromUrl >= from && yearFromUrl <= cohort.end ? yearFromUrl : from;
+    ctx.setRange([from, endOf()]);
+    const y = yearFromUrl && yearFromUrl >= from && yearFromUrl <= endOf() ? yearFromUrl : from;
     for (const m of cohort.members) m.st = statusAt(m, y);
     // start every dot at its starting theatre, then zoom to the cohort
     update(y, false);
@@ -372,6 +374,8 @@ export function cohortMode({ onPick = null } = {}) {
     params: () => ({ from }),
     /** The picked person (the split view keeps it in sync with the career side). */
     get picked() { return picked; },
+    /** Re-set the timeline range (after the careers shown changed, see endAtLeast). */
+    refreshRange() { if (cohort && ctxRef) ctxRef.setRange([from, endOf()]); },
     setPicked(id) { picked = id; if (cohort) { fillPanel(); update(year, false); } },
     tip: t => `<div class="t-title">${esc(t.name)}</div>`,
   };

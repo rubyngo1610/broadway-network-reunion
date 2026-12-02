@@ -71,6 +71,7 @@ export function careerMode({ followTimeline = false, intro = null } = {}) {
   let people = [];            // [{ id, slot, career, g, grow, done, current }] in selection order
   let year = Infinity;        // the timeline year
   let lastSelection = [];     // remembered when leaving the mode and coming back via the mode bar
+  let strip = null;           // the storyline strip at the bottom of the map (2+ people)
 
   const ids = () => people.map(p => p.id);
   /** Reunions that count for the gold marks: with one person, every reunion; with two or more,
@@ -107,6 +108,7 @@ export function careerMode({ followTimeline = false, intro = null } = {}) {
 
   function place() {
     if (!root) return;
+    updateStrip();
     const xy = t => ctxRef.map.xy(t.lat, t.lon);
     people.forEach((p, i) => {
       const [dx, dy] = offset(i);
@@ -168,12 +170,137 @@ export function careerMode({ followTimeline = false, intro = null } = {}) {
     box.innerHTML = people.map(p => {
       const s = [...p.career.shows].reverse().find(x => x.year <= year);
       return `<div class="key-row s${p.slot}">
-        <svg class="chip-line" width="24" height="8" aria-hidden="true"><line x1="1" y1="4" x2="23" y2="4"></line></svg>
-        <div><div class="key-name">${esc(db.personById.get(p.id)?.name ?? p.id)}</div>
-          <div class="key-role">${esc(roleText(p.career.roles))}</div>
+        <svg class="chip-line" width="18" height="6" aria-hidden="true"><line x1="1" y1="3" x2="17" y2="3"></line></svg>
+        <div><div class="key-name">${esc(db.personById.get(p.id)?.name ?? p.id)}${p.career.roles.length ? ` <span class="key-role">· ${esc(roleText(p.career.roles.slice(0, 1)))}</span>` : ""}</div>
           <div class="key-now">${s ? `${s.year} · <em>${esc(s.showObj?.title ?? s.show)}</em>` : "no shows yet"}</div></div>
       </div>`;
     }).join("");
+  }
+
+  // --- career timeline strip (Cohort & Career): a full-width row under both maps and panels
+  // (ctx.bottom), always visible. One flat lane per person, in the same order, colour and dash as
+  // the key and the panel; a dot per show. Lines join while people keep working together and split
+  // back to their own lane after REUNION_GAP+ years apart (and rejoin on a reunion). The part
+  // after the timeline year is faded. Fixed height (room for MAX_PEOPLE lanes), so the maps above
+  // don't jump when people are added.
+  const LANE = 21, STRIP_LEFT = 150, STRIP_RIGHT = 16, STRIP_TOP = 8, STRIP_AXIS = 18;
+  const STRIP_H = STRIP_TOP + (MAX_PEOPLE - 1) * LANE + 8 + STRIP_AXIS;
+  let stripClip = 0;
+
+  function updateStrip() {
+    const box = ctxRef?.bottom;
+    if (!box) return;
+    const W = Math.max(320, box.clientWidth - 32);
+    const key = `${ids().join()}|${W}`;
+    if (!strip || strip.key !== key) strip = people.length ? buildStrip(box, W, key) : emptyStrip(box, key);
+    strip.setYear(year);
+  }
+
+  function emptyStrip(box, key) {
+    box.innerHTML = `<div class="strip-head"><h3>Career timeline</h3></div>
+      <div class="strip-empty" style="height:${STRIP_H}px">Click someone on the cohort map (or search on the right) to see their career over time here.
+        Add collaborators to see when their lines join and split.</div>`;
+    return { key, setYear() {} };
+  }
+
+  function buildStrip(box, W, key) {
+    const n = people.length;
+    const H = STRIP_H;
+    const laneTop = STRIP_TOP + ((MAX_PEOPLE - n) * LANE) / 2;   // fewer people: lanes centred
+    const laneY = i => laneTop + i * LANE;
+    const x0 = d3.min(people, p => p.career.span?.[0]), x1 = d3.max(people, p => p.career.span?.[1]);
+    const x = d3.scaleLinear([x0, Math.max(x1, x0 + 1)], [STRIP_LEFT, W - STRIP_RIGHT]);
+
+    // every show of the people selected (one entry per show, listing who was on it)
+    const byShow = new Map();
+    people.forEach((p, i) => p.career.shows.forEach(sh => {
+      if (!byShow.has(sh.show)) byShow.set(sh.show, { year: sh.year, title: sh.showObj?.title ?? sh.show, who: [] });
+      const m = byShow.get(sh.show);
+      if (!m.who.includes(i)) m.who.push(i);
+    }));
+    const allShows = [...byShow.values()].sort((a, b) => a.year - b.year);
+    const meetings = allShows.filter(m => m.who.length > 1);   // shows shared by 2+ selected people
+    // Two people count as together from a shared show until their next one, unless REUNION_GAP+
+    // years pass in between (then they split, and rejoin with a gold dot). Per year, everyone linked
+    // through such partnerships forms one group, which shares a meeting line.
+    const active = new Map();   // year -> [[i, j], ...] pairs together that year
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+      const yrs = [...new Set(meetings.filter(m => m.who.includes(i) && m.who.includes(j)).map(m => m.year))].sort((a, b) => a - b);
+      yrs.forEach((yr, k) => {
+        const next = yrs[k + 1];
+        const until = next != null && next - yr < REUNION_GAP ? next : yr;
+        for (let y = yr; y <= until; y++) { if (!active.has(y)) active.set(y, []); active.get(y).push([i, j]); }
+      });
+    }
+    const groupCache = new Map();
+    const groupOf = (i, yr) => {   // sorted members of i's group in year yr (just [i] when alone)
+      if (!groupCache.has(yr)) {
+        const parent = d3.range(n), find = a => parent[a] === a ? a : (parent[a] = find(parent[a]));
+        for (const [a, b] of active.get(yr) ?? []) parent[find(a)] = find(b);
+        groupCache.set(yr, d3.range(n).map(a => d3.range(n).filter(b => find(b) === find(a))));
+      }
+      return groupCache.get(yr)[i];
+    };
+    // a group runs on the lane of its first member in selection order (usually the person picked
+    // first), so collaborators join that person's line and nobody else's lane is covered
+    const centre = g => laneY(g[0]);
+    const yAt = (i, yr) => {   // their own lane, or side by side (3px apart) on their group's line
+      const g = groupOf(i, yr);
+      return g.length < 2 ? laneY(i) : centre(g) + (g.indexOf(i) - (g.length - 1) / 2) * 3;
+    };
+    const line = d3.line().x(d => x(d[0])).y(d => d[1]).curve(d3.curveMonotoneX);
+    const pathOf = i => {
+      const span = people[i].career.span;
+      if (!span) return null;
+      // flat runs between changes; each change eases over the last 0.7 of a year
+      const pts = [[span[0], yAt(i, span[0])]];
+      for (let yr = span[0] + 1; yr <= span[1]; yr++) {
+        const prev = yAt(i, yr - 1), cur = yAt(i, yr);
+        if (cur !== prev) pts.push([yr - 0.7, prev], [yr, cur]);
+      }
+      pts.push([span[1] + 0.3, yAt(i, span[1])]);
+      return line(pts);
+    };
+    const clipId = `strip-clip-${++stripClip}`;
+    box.innerHTML = `<div class="strip-head"><h3>Career timeline</h3>
+      <span class="strip-note"><span class="strip-dot"></span>a show${n > 1 ? " · joined lines = working together" : ""}</span></div>`;
+    const svg = d3.select(box).append("svg").attr("viewBox", `0 0 ${W} ${H}`).attr("width", W).attr("height", H)
+      .attr("role", "img").attr("aria-label", "Timeline of the selected careers and the years they worked together");
+    svg.append("defs").append("clipPath").attr("id", clipId).append("rect")
+      .attr("x", 0).attr("y", 0).attr("height", H).attr("width", W);
+    svg.append("g").selectAll("line").data(people).join("line").attr("class", "lane-guide")
+      .attr("x1", STRIP_LEFT).attr("x2", W - STRIP_RIGHT).attr("y1", (d, i) => laneY(i)).attr("y2", (d, i) => laneY(i));
+    svg.append("g").selectAll("text").data(people).join("text").attr("class", "strip-name")
+      .attr("x", STRIP_LEFT - 12).attr("y", (d, i) => laneY(i)).attr("dy", "0.35em").attr("text-anchor", "end")
+      .text(d => ctxRef.db.personById.get(d.id)?.name ?? d.id);
+    svg.append("g").attr("class", "axis").attr("transform", `translate(0,${H - STRIP_AXIS + 2})`)
+      .call(d3.axisBottom(x).ticks(Math.max(2, Math.floor((W - STRIP_LEFT) / 70))).tickFormat(d3.format("d")).tickSizeOuter(0));
+    const lines = svg.append("g");
+    people.forEach((p, i) => {
+      const d = pathOf(i);
+      if (!d) return;
+      const g = lines.append("g").attr("class", `s${p.slot}`);
+      g.append("path").attr("class", "story faint").attr("d", d);
+      g.append("path").attr("class", "story").attr("d", d).attr("clip-path", `url(#${clipId})`);
+    });
+    const cursor = svg.append("line").attr("class", "cursor").attr("y1", 2).attr("y2", H - STRIP_AXIS + 2);
+    const dots = svg.append("g").selectAll("circle").data(allShows).join("circle")
+      .attr("class", "meet").attr("r", 3)
+      .attr("cx", d => x(d.year))
+      .attr("cy", d => d.who.length > 1 ? centre(groupOf(d.who[0], d.year)) : yAt(d.who[0], d.year))
+      .on("pointermove", (ev, d) => showTooltip(ev, `<div class="t-title">${d.year} · <em>${esc(d.title)}</em></div>
+        <div>${d.who.map(i => `<span class="swatch s${people[i].slot}"></span>${esc(shortName(people[i].id))}`).join(" ")}</div>`))
+      .on("pointerleave", hideTooltip);
+
+    return {
+      key,
+      setYear(y) {
+        const cx = Math.max(STRIP_LEFT, Math.min(W - STRIP_RIGHT, x(Math.min(y, x1 + 1))));
+        svg.select(`#${clipId} rect`).attr("width", cx);
+        cursor.attr("x1", cx).attr("x2", cx).attr("display", y >= x1 ? "none" : null);
+        dots.classed("future", d => d.year > y);
+      },
+    };
   }
 
   function highlight(theatreId) {
@@ -241,7 +368,7 @@ export function careerMode({ followTimeline = false, intro = null } = {}) {
             <svg class="chip-line" width="28" height="8" aria-hidden="true"><line x1="1" y1="4" x2="27" y2="4"></line></svg>
             <div class="chip-body">
               <div class="chip-name">${esc(q?.name ?? p.id)}</div>
-              <div class="chip-sub">${q?.born ? `${q.born}–${q.died ?? ""}` : ""}${q?.birthplace ? ` · born in ${esc(q.birthplace)}` : ""}${q?.wiki ? ` · <a href="${esc(q.wiki)}" target="_blank" rel="noopener">Wikipedia</a>` : ""}</div>
+              <div class="chip-sub">${q?.born ? `${q.born}–${q.died ?? ""}` : ""}${q?.birthplace ? ` · born in ${esc(q.birthplace)}` : ""}</div>
               <div class="chip-stats">${c.shows.length} shows · ${c.stations.length} theatres · ${nRe} reunion${nRe === 1 ? "" : "s"}
                 <span class="career-progress" data-id="${p.id}"></span></div>
             </div>
@@ -401,6 +528,8 @@ export function careerMode({ followTimeline = false, intro = null } = {}) {
     exit() {
       offZoom?.();
       ctxRef?.map.svg.node().closest(".map-wrap")?.querySelector(".career-key")?.remove();
+      if (ctxRef?.bottom) ctxRef.bottom.innerHTML = "";
+      strip = null;
       root?.transition().duration(250).attr("opacity", 0).remove();
       root = null;
       people = [];

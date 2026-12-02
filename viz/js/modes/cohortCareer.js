@@ -8,10 +8,17 @@
 // URL: #cohort?from=1943&p=Q269094&year=1956  (old #career?p=… links open here too)
 import { cohortMode } from "./cohort.js";
 import { careerMode } from "./career.js";
+import * as d3 from "https://cdn.jsdelivr.net/npm/d3@7.9.0/+esm";
 
 export function cohortCareerMode() {
   let L = null, R = null;
-  const cohort = cohortMode({ onPick: id => openCareer(id) });
+  // the timeline runs to the cohort's last show or the last show of anyone on the career side,
+  // whichever is later (read from the URL, so it is right before the career side has drawn)
+  const careerEnd = () => {
+    const ids = (L?.state.params.get("p") || "").split(",").filter(Boolean);
+    return d3.max(ids, id => d3.max(L.db.career(id, "strict"), c => c.year)) ?? 0;
+  };
+  const cohort = cohortMode({ onPick: id => openCareer(id), endAtLeast: careerEnd });
   const career = careerMode({
     followTimeline: true,
     intro: "Click someone on the cohort map to draw their career here, or search for anyone.",
@@ -42,6 +49,7 @@ export function cohortCareerMode() {
     onParams(ctx) {
       cohort.onParams(L);
       career.onParams(R);
+      cohort.refreshRange();
       syncPicked();
     },
 

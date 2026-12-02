@@ -8,50 +8,49 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Source+Sans+3:ital,wght@0,400;0,600;1,400&display=swap">
-  <link rel="stylesheet" href="css/style.css?v=202612012018">
+  <link rel="stylesheet" href="css/style.css?v=202612012228">
 </head>
 <body>
-  <header class="site-header">
-    <div class="brand">
-      <h1>Broadway Reunions</h1>
-      <p class="tagline">How creative teams form, disperse and reunite</p>
-    </div>
-  </header>
-
   <main class="view">
+    <!-- site info (was the footer): a small "i" button at the right of the tab bar; hover or focus shows it -->
+    <div class="site-info">
+      <button type="button" class="site-info-btn" aria-label="About this site" aria-describedby="site-info-pop">i</button>
+      <div id="site-info-pop" class="site-info-pop" role="tooltip">
+        <div id="meta-line"></div>
+        <div>Data: Wikidata and Wikipedia.</div>
+        <div>Team 15, DS-GA 3001.</div>
+        <div><a href="#data">Data check</a></div>
+      </div>
+    </div>
     <div id="stage"><p class="loading">Loading data…</p></div>
     <div id="data-view" hidden></div>
   </main>
 
   <div id="tooltip" class="tooltip" role="tooltip" hidden></div>
 
-  <footer class="site-footer">
-    <span id="meta-line"></span>
-    <span><a href="#data">Data check</a> · Data: Wikidata and Wikipedia. Team 15, DS-GA 3001.</span>
-  </footer>
 
   <script type="importmap">
 {
   "imports": {
-    "./js/communities.js": "./js/communities.js?v=202612012018",
-    "./js/data.js": "./js/data.js?v=202612012018",
-    "./js/grid.js": "./js/grid.js?v=202612012018",
-    "./js/main.js": "./js/main.js?v=202612012018",
-    "./js/manhattanMap.js": "./js/manhattanMap.js?v=202612012018",
-    "./js/modes/career.js": "./js/modes/career.js?v=202612012018",
-    "./js/modes/chance.js": "./js/modes/chance.js?v=202612012018",
-    "./js/modes/cohort.js": "./js/modes/cohort.js?v=202612012018",
-    "./js/modes/cohortCareer.js": "./js/modes/cohortCareer.js?v=202612012018",
-    "./js/modes/graph.js": "./js/modes/graph.js?v=202612012018",
-    "./js/modes/predict.js": "./js/modes/predict.js?v=202612012018",
-    "./js/modes/shows.js": "./js/modes/shows.js?v=202612012018",
-    "./js/shuffle.js": "./js/shuffle.js?v=202612012018",
-    "./js/stage.js": "./js/stage.js?v=202612012018",
-    "./js/tooltip.js": "./js/tooltip.js?v=202612012018",
-    "./js/views/dataCheck.js": "./js/views/dataCheck.js?v=202612012018"
+    "./js/communities.js": "./js/communities.js?v=202612012228",
+    "./js/data.js": "./js/data.js?v=202612012228",
+    "./js/grid.js": "./js/grid.js?v=202612012228",
+    "./js/main.js": "./js/main.js?v=202612012228",
+    "./js/manhattanMap.js": "./js/manhattanMap.js?v=202612012228",
+    "./js/modes/career.js": "./js/modes/career.js?v=202612012228",
+    "./js/modes/chance.js": "./js/modes/chance.js?v=202612012228",
+    "./js/modes/cohort.js": "./js/modes/cohort.js?v=202612012228",
+    "./js/modes/cohortCareer.js": "./js/modes/cohortCareer.js?v=202612012228",
+    "./js/modes/graph.js": "./js/modes/graph.js?v=202612012228",
+    "./js/modes/predict.js": "./js/modes/predict.js?v=202612012228",
+    "./js/modes/shows.js": "./js/modes/shows.js?v=202612012228",
+    "./js/shuffle.js": "./js/shuffle.js?v=202612012228",
+    "./js/stage.js": "./js/stage.js?v=202612012228",
+    "./js/tooltip.js": "./js/tooltip.js?v=202612012228",
+    "./js/views/dataCheck.js": "./js/views/dataCheck.js?v=202612012228"
   }
 }
   </script>
-  <script type="module" src="js/main.js?v=202612012018"></script>
+  <script type="module" src="js/main.js?v=202612012228"></script>
 </body>
 </html>

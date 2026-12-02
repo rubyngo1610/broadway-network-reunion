@@ -1078,7 +1078,8 @@ Milestones from the mid-term update: Nov 3–15 BigCLAM per window, community tr
 
 - [ ] Story cards: things we found from the data, e.g. glue people
 - [ ] Add a description to each of the tab describing how users can interact with them (brief) right above the year timeline
-- [ ] On laptop screen: currently headers (with tabs) expand to full horizontal width in cohort and career only.
+- [x] On laptop screen: currently headers (with tabs) expand to full horizontal width in cohort and career only. Done 2026-12-01: every tab now uses the wide layout (`.view` max-width 1760px), so the tab bar no longer changes width or wraps when switching tabs; below 1450px the tabs are tightened to stay on one row.
 - [ ] Trang: findings tab: both panels should be concurrent, and the right panel (small) should add details to the “upshots” on the left.
-- [ ] Remove banner to make more space - make small title on upper right/left corner instead
+- [x] Remove banner to make more space - make small title on upper right/left corner instead Done 2026-12-01: the header banner is gone from `index.html`; a small playbill-style badge ("Broadway Reunions", tagline on hover) sits at the left of the tab bar (`stage.js`, `.brand-mini` in `style.css`). The maps gain the freed height automatically.
 - [ ] Cohort and career: on the bottom of the career map, a career/reunion timeline showing individual trajectory as flat lines, lines connect when the reunite and split back to their original position. Lines only appear when we add people to the collab group that we want to look at. The order of the lines should be consistent across all places.
+- [ ] Ruby: linked highlighting within a tab: clicking a point on the career trajectory map (or any map/chart in the same tab) highlights the matching point in the other maps/charts, e.g. a show dot on the career timeline lights up its theatre on the career map and its row in the panel, and the reverse.
