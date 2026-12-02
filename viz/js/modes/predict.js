@@ -14,7 +14,7 @@
 // Guided steps (Trang, 2026-12-01): the H3 story replaces the map. The map stays in the layout
 // but invisible (so stage.js keeps sizing it) and a story column covers it; Ruby's charts stay in
 // the right panel for exploring on your own (the map toggle buttons are gone). Three steps, each
-// revealed by one click, the next appearing once the previous is answered:
+// revealed by one click; all four are listed from the start, answered in any order:
 //   1. "What kinds of groups does BigCLAM find?" A small static graph of the window (everyone, a
 //      line = a shared show) is coloured by whether each person's community is one show's team,
 //      spans shows, or neither; hovering lights up a community and names it. "Show me" reveals the
@@ -627,7 +627,7 @@ export function predictMode() {
         their community. What do you notice about the groups it finds?</p>
       <figure class="overview" data-overview></figure>
       ${done(1) ? `
-        <p class="guide-a"><strong>Most are just one show's team.</strong> Across all windows, <strong>${pc.single} of ${pc.communities}</strong>
+        <p class="guide-a"><strong>Most communities that BigCLAM found are just one show's team.</strong> Across all windows, <strong>${pc.single} of ${pc.communities}</strong>
           communities (${pct(pc.single / pc.communities)}) are exactly the creative team of a single show; in ${win}, ${single} of ${wc.list.length}.</p>
         <div class="mini-figs">
           ${exEx ? `<figure class="mini" data-mini="exact"><figcaption><strong>Community ${exEx.cid} (${win}): one show.</strong> Every line is the same colour:
@@ -644,8 +644,9 @@ export function predictMode() {
           so it can't say who will work together again. The few that reach across shows are usually bigger groups around busier people.</p>`
       : `<button type="button" class="btn guide-btn" data-guide="1">What did you notice? Show me</button>`}`));
 
-    // 2. AUC: coin flip
-    if (done(1)) {
+    // 2. AUC: coin flip. All four steps are always listed, so users see how many there are and can
+    // skip; each answer stays hidden until that step's own button is clicked (Guided steps)
+    {
       const bars = aucBars(["bigclam", "shows_together", "activity"]);
       steps.push(step(2, "Can BigCLAM tell which pairs will work together again?", done(2)
         ? `<p class="guide-a">No better than a coin flip. AUC is how often a pair who reunited is ranked above one who didn't;
@@ -655,7 +656,7 @@ export function predictMode() {
     }
 
     // 3. guess: partnerships, not communities
-    if (done(2)) {
+    {
       const opts = guessOptions(), best = d3.greatest(opts, o => o.rate);
       const by = BANDS.map((b, i) => d3.mean(withTeams().filter(r => r.band === i), r => r.p.bigclam));
       steps.push(step(3, "Then what does predict a reunion? Guess first: which pair is most likely to work together again?",
@@ -672,10 +673,10 @@ export function predictMode() {
     }
 
     // 4. what if: weighted BigCLAM (exploratory, after H3)
-    if (done(3)) {
+    {
       const pw = pooledCheck("weighted"), wcw = done(4) ? windowCommunities("weighted") : null;
-      steps.push(step(4, `What if BigCLAM knew how big each team was? <span class="guide-tag">exploratory, tried afterwards</span>`, `
-        <p class="guide-a">Step 3 showed that big teams rarely reunite, yet plain BigCLAM treats every shared show the same.
+      steps.push(step(4, `What if BigCLAM knew how big each team was? <span class="guide-tag">exploratory</span>`, `
+        <p class="guide-a">Big teams rarely work together again (step 3), yet plain BigCLAM treats every shared show the same.
           The <strong>weighted</strong> version counts a link by team size: a show shared by a duo counts 1, by a 20-person revue only 1/19.</p>
         ${done(4) ? `
           <figure class="overview" data-overview-w></figure>
@@ -686,15 +687,20 @@ export function predictMode() {
           <p class="guide-a">And it predicts better (AUC over all ${db.models.auc.windows.length} windows; 0.5 is chance):</p>
           ${aucBars(["weighted", "bigclam", "shows_together", "activity"])}
           <p class="guide-a guide-take">Weighting by team size turns BigCLAM from a coin flip into something as good as counting shows
-            together, but still not as good as "both still working". We tried it after plain BigCLAM failed, so it doesn't change the answer above.</p>
-          <p class="guide-a">Now explore on your own: every chart is in the panel on the right.
-            <button type="button" class="link-btn guide-reset">Start over</button></p>`
+            together, but still not as good as "both still working". We tried it after plain BigCLAM failed, so it doesn't change the answer above.</p>`
         : `<button type="button" class="btn guide-btn" data-guide="4">Show me the weighted version</button>`}`));
     }
+    const answered = [1, 2, 3, 4].filter(done).length;
     return `<div class="story-inner">
       <h2>Do BigCLAM's communities predict who works together again?</h2>
-      <p class="sub">In three steps and a what-if. Window: ${win}; move the timeline to change it.</p>
-      <ol class="guide">${steps.join("")}</ol></div>`;
+      <p class="sub">Three questions and a what-if; answer them in any order. Window: ${win}; move the timeline to change it.</p>
+      <div class="guide-progress"><strong>4 questions</strong> · ${answered} answered
+        <ol class="guide-toc">${["What kinds of groups does BigCLAM find?", "Can BigCLAM tell which pairs will work together again?",
+          "Then what does predict a reunion?", "What if BigCLAM knew how big each team was?"].map((q, i) =>
+          `<li class="${done(i + 1) ? "done" : ""}"><button type="button" class="link-btn" data-goto="${i + 1}">${q}</button>${done(i + 1) ? " ✓" : ""}</li>`).join("")}</ol></div>
+      <ol class="guide">${steps.join("")}</ol>
+      <p class="guide-a">Now explore on your own: every chart is in the panel on the right.
+        ${answered ? `<button type="button" class="link-btn guide-reset">Start over</button>` : ""}</p></div>`;
   }
 
   /** Guided steps: draw the story column and wire its buttons. */
@@ -711,9 +717,12 @@ export function predictMode() {
     if (ov) overviewGraph(ov, wc);
     const ovw = story.querySelector("[data-overview-w]");   // step 4: same layout, weighted communities
     if (ovw) overviewGraph(ovw, windowCommunities("weighted"), "Weighted BigCLAM");
-    const redraw = () => { renderStory(); story.querySelector(".guide-step:last-child")?.scrollIntoView({ behavior: "smooth", block: "nearest" }); };
-    story.querySelectorAll("[data-guide]").forEach(b => b.addEventListener("click", () => { guide.shown.add(+b.dataset.guide); redraw(); }));
-    story.querySelectorAll("[data-guess]").forEach(b => b.addEventListener("click", () => { guide.guess = b.dataset.guess; redraw(); }));
+    const redraw = n => { renderStory(); story.querySelectorAll(".guide-step")[n - 1]?.scrollIntoView({ behavior: "smooth", block: "nearest" }); };
+    story.querySelectorAll("[data-guide]").forEach(b => b.addEventListener("click", () => { guide.shown.add(+b.dataset.guide); redraw(+b.dataset.guide); }));
+    story.querySelectorAll("[data-guess]").forEach(b => b.addEventListener("click", () => { guide.guess = b.dataset.guess; redraw(3); }));
+    // the outline: jump to a step
+    story.querySelectorAll("[data-goto]").forEach(b => b.addEventListener("click", () =>
+      story.querySelectorAll(".guide-step")[+b.dataset.goto - 1]?.scrollIntoView({ behavior: "smooth", block: "start" })));
     story.querySelector(".guide-rows")?.addEventListener("click", () => { guide.allRows = !guide.allRows; renderStory(); });
     story.querySelector(".guide-reset")?.addEventListener("click", () => { guide.shown.clear(); guide.guess = null; guide.allRows = false; renderStory(); story.scrollTop = 0; });
   }

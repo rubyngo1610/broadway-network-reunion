@@ -999,9 +999,21 @@ The show map will show where teams worked within NYC as time passes, so each sho
   - **Panel subtitles:** "H1." and "H3." removed.
   - **Score notes:** "Does it beat simply counting shows together?"; "Exploratory, tried afterwards".
   - **Step 2:** "BigCLAM's communities don't predict who works together again".
-  - **Step 4:** tag "exploratory, tried afterwards"; it "doesn't change the answer above".
+  - **Step 4:** tag "exploratory"; it "doesn't change the answer above".
   - **Story subtitle:** "In three steps and a what-if".
 - Edits are in `chance.js` and `predict.js`, both Ruby's files. Code comments and internal names (e.g. `expandH1`) keep the H1/H3 names.
+
+## 2026-12-01: Predict: all four steps visible from the start (Trang)
+
+- **Why:** users should see how long the walk-through is and be able to skip.
+- **What changed:**
+  - **All four questions are listed at once.** Each answer still stays hidden until that step's own button (or, for step 3, a guess) is clicked, in any order, so the guess still comes before its reveal.
+  - **An outline at the top:** "4 questions · N answered" and the four questions as links that jump to each step, with a ✓ when answered.
+  - **Unanswered steps look quieter** (grey left border; gold once answered).
+  - **Scrolling:** a click scrolls to that step's answer.
+  - **"Start over"** moved below the steps and shows once anything is answered.
+  - **Step 4** no longer assumes step 3 was read ("Big teams rarely work together again (step 3)…").
+- Checked in Chrome: skipping straight to step 4, then the guess, then "Start over"; the outline's ✓ and jump links; no errors.
 
 ## Open items (as of 2026-11-09)
 
@@ -1061,3 +1073,12 @@ Milestones from the mid-term update: Nov 3–15 BigCLAM per window, community tr
 | **Person B (views)** | Trajectory view; birthplace map; NYC show map | Cohort view + small multiples on stand-in data (Nov 14–19); swap in the real BigCLAM output by Nov 22 |
 
 **Extensions (after Nov 22):** step 04b cast; node2vec and aligning embeddings across windows; the Leiden comparison; later theatres in a run (transfers) on the show map.
+
+## To do (added 2026-12-01)
+
+- [ ] Story cards: things we found from the data, e.g. glue people
+- [ ] Add a description to each of the tab describing how users can interact with them (brief) right above the year timeline
+- [ ] On laptop screen: currently headers (with tabs) expand to full horizontal width in cohort and career only.
+- [ ] Trang: findings tab: both panels should be concurrent, and the right panel (small) should add details to the “upshots” on the left.
+- [ ] Remove banner to make more space - make small title on upper right/left corner instead
+- [ ] Cohort and career: on the bottom of the career map, a career/reunion timeline showing individual trajectory as flat lines, lines connect when the reunite and split back to their original position. Lines only appear when we add people to the collab group that we want to look at. The order of the lines should be consistent across all places.
