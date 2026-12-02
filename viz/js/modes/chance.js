@@ -148,7 +148,7 @@ export function chanceMode() {
     const exp = d3.sum(rows, d => d.null_mean * d.pairs) / d3.sum(rows, d => d.pairs);
     panel.innerHTML = `
       <h2>More than chance?</h2>
-      <p class="sub">H1. For each 10-year window, the share of pairs who shared a show and worked together
+      <p class="sub">For each 10-year window, the share of pairs who shared a show and worked together
         again in the next 10 years (gold), against <strong>shuffled careers</strong>: the same people, roles,
         team sizes and dates, but who works with whom reassigned at random, 1,000 times (grey band: 95% of shuffles).</p>
       <p class="h1-headline">Pooled over all windows: <strong>${pct(obs)}</strong> of pairs reunite vs <strong>${pct(exp)}</strong>
@@ -292,7 +292,7 @@ export function chanceMode() {
   }
 
   return {
-    id: "chance", label: "Chance", caption: "H1: more than luck?", usesYear: true,
+    id: "chance", label: "Chance", caption: "Do reunions happen more than chance?", usesYear: true,
 
     enter(ctx) {
       ctxRef = ctx;

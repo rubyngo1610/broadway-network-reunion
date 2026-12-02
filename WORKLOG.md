@@ -932,8 +932,19 @@ The show map will show where teams worked within NYC as time passes, so each sho
 ## 2026-12-01: Predict tab: to do (Trang)
 
 - **Review the right panel** ("explore on your own", Ruby's charts) now that the story carries the argument: what to keep, cut or reorder.
-- **Rewrite its instructions.** Some still refer to the map that's gone, e.g. the top-pairs legend ("arc: from their last show together to where they reunited") and hovering a pair, which highlights marks on the hidden map.
-- **Step 3 definition:** its rates count shows together inside the 10-year window (51% for small teams with 3+ shows), while step 16's table counts shows before (68%). Pick one so the story and the report agree.
+- ~~**Leftover map text in the right panel**~~ Done:
+  - **Top-pairs legend:** the map legend (gold and grey dots, "arc: from their last show together…") is now "✓ = worked together again in [next 10 years], with the show; ✗ = did not. Click a pair to open both careers."
+  - **Communities list:** the colour dots are gone (they matched the map's colours).
+  - **Hover:** hovering the pairs or communities lists no longer tries to highlight map marks.
+
+  Edits in `predict.js` are marked "No map". The panel text now has no mention of a map, arcs or dots.
+- ~~**Step 3 definition**~~ Decided: **keep step 3 as it is**, so the whole Predict story uses one test, the same pairs and outcome as the AUC bars (steps 2 and 4).
+  - **The two definitions:**
+    - **Step 3:** shows together counted *inside* one 10-year window; outcome = a shared show in the *next* 10 years.
+    - **Step 16's report table:** shows together *before* each show; outcome = a shared show within 10 years *after that show*.
+  - **Why step 3 is lower** (51% for 2–3 teams with 3+ shows vs 68% for 2+ before): its follow-up starts at the end of the window, up to ~16 years after a pair's last show, while step 16's starts right after their latest show.
+  - **Wording in step 3:** now says "Take any 10 years, say 1950–1959… share a show again in the following 10 years (1960–1969)?"; the options say "in the 10 years"; the rates are labelled "over all 18 windows, 9,577 pairs" (the site drops the pairs with junk names; the raw file has 9,681).
+  - **TODO (report):** footnote both numbers with this explanation wherever the story's 51% and the table's 68% appear together.
 - ~~**Step-1 graph jumps on redraw**~~ Checked: it didn't jump (d3's starting layout is deterministic). Each drawing's layout is now still computed once per window and reused.
 - **Hover only:** the step-1 graph and the drawings don't work on touch screens or with a keyboard. Add tap or click.
 - ~~**Overlapping communities**~~ Done: on hover every member of the community is ringed in its colour (a member's fill shows their strongest community), and the caption says how many members show another colour and which other communities the hovered person is in (16% of people are in 2+ plain BigCLAM communities).
@@ -941,7 +952,13 @@ The show map will show where teams worked within NYC as time passes, so each sho
 - **Default window:** the story opens on whatever year the timeline is at. Consider starting on a clear decade (the 1950s).
 - **Checks:** dark mode, a narrow (phone) layout.
 - **Ruby:** tell her the map is gone from her tab, and have her review the "Guided steps" changes.
-- **Optional epilogue:** weighted BigCLAM (team-size weights) recovers some signal (AUC 0.64); could be a short "what if" after step 3.
+- ~~**Weighted BigCLAM epilogue**~~ Done: step 4, "What if BigCLAM knew how big each team was?" (tagged exploratory, tried after H3). It shows:
+  - **The step-1 graph again,** same positions, coloured by weighted communities (1950s: 30 communities instead of 50). Lillian Hellman goes from "exactly the team of *Candide*" (11 people) to a 22-person community spread over 8 shows.
+  - **One-show share:** weighted 52% (302 of 581) vs plain 73%.
+  - **AUC bars:** weighted 0.64, plain 0.49, shows together 0.62, both still working 0.68.
+  - **A takeaway:** as good as counting shows together, still below "both still working", and it doesn't change H3's answer.
+
+  "Start over" moved to the end of step 4.
 - ~~**Hidden map still drawing**~~ Done: Predict no longer creates its map layer, zoom listener or zoom-to (`drawMap()` is no longer called); the story still follows the timeline.
 
 ## 2026-12-01: Insight: the glue people, and BigCLAM finds them as a side effect (Trang)
@@ -971,6 +988,20 @@ The show map will show where teams worked within NYC as time passes, so each sho
 
 - Tabs now run Shows, Cohort & Career, Collaboration graph, Chance, Predict (`MODES` in `viz/js/main.js`): the three free-exploration tabs sit together, then the two guided findings (H1, then H3).
 - The tab bar shows the two groups under small labels, **Explore** and **Findings**, with a thin divider between them. Each mode gets a `group` in `main.js`; `stage.js` (Ruby's) draws the labels (marked "Tab groups"); styles in `style.css`.
+
+## 2026-12-01: No hypothesis labels on the site (Trang)
+
+- The site no longer shows "H1", "H3" or "hypothesis". It reads as an explore-and-findings tool; the hypotheses stay in the report.
+- **Tab captions:**
+  - Chance: "Do reunions happen more than chance?" (was "H1: more than luck?")
+  - Predict: "Who reunites?" (was "H3: who reunites?")
+- **Panel text reworded:**
+  - **Panel subtitles:** "H1." and "H3." removed.
+  - **Score notes:** "Does it beat simply counting shows together?"; "Exploratory, tried afterwards".
+  - **Step 2:** "BigCLAM's communities don't predict who works together again".
+  - **Step 4:** tag "exploratory, tried afterwards"; it "doesn't change the answer above".
+  - **Story subtitle:** "In three steps and a what-if".
+- Edits are in `chance.js` and `predict.js`, both Ruby's files. Code comments and internal names (e.g. `expandH1`) keep the H1/H3 names.
 
 ## Open items (as of 2026-11-09)
 

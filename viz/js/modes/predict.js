@@ -23,6 +23,9 @@
 //      and a table of the window's communities with the show each one matches.
 //   2. "Can BigCLAM tell which pairs will work together again?" Pooled AUC: a coin flip.
 //   3. "Then what does predict a reunion? Guess first." Three pairs, then their real rates.
+//   4. "What if BigCLAM knew how big each team was?" (exploratory, after H3) The step-1 graph again,
+//      same layout, coloured by weighted BigCLAM's communities; the pooled one-show share (plain vs
+//      weighted) and AUC bars (weighted 0.64 vs plain 0.49, shows together, both still working).
 // Every number is computed from db.models. Everything added for this is marked "Guided steps".
 //
 // Data: db.models (viz/data/models.json, scripts/17_export_model_viz.py).
@@ -39,9 +42,9 @@ const SCORE_INFO = {
   activity:         { label: "Both still working", fmt: d3.format("d"),
     text: "The smaller of the two people's show counts in the window: are both still active? The strongest single signal." },
   bigclam:          { label: "BigCLAM", fmt: d3.format(".2f"),
-    text: "F_a · F_b from BigCLAM (step 11): how strongly the two share learned communities. H3 asked whether this beats shows together." },
+    text: "F_a · F_b from BigCLAM (step 11): how strongly the two share learned communities. Does it beat simply counting shows together?" },
   weighted:         { label: "Weighted BigCLAM", fmt: d3.format(".3f"),
-    text: "The same with links weighted by team size (a duo's show counts more than a revue's). Exploratory, after H3." },
+    text: "The same with links weighted by team size (a duo's show counts more than a revue's). Exploratory, tried afterwards." },
   common_neighbors: { label: "Common collaborators", fmt: d3.format("d"),
     text: "People both of them worked with in the window. A classic link-prediction baseline." },
 };
@@ -187,19 +190,19 @@ export function predictMode() {
     const chk = comm.check, share = chk.communities ? Math.round(100 * chk.single / chk.communities) : 0;
     const about = {
       bigclam: "BigCLAM learns overlapping groups from who worked with whom; every link counts the same.",
-      weighted: "Weighted BigCLAM counts a link by team size: a duo's show counts 1, a 20-person revue 1/19. Exploratory, after H3.",
+      weighted: "Weighted BigCLAM counts a link by team size: a duo's show counts 1, a 20-person revue 1/19. Exploratory, tried afterwards.",
     }[method] ?? "";
-    const rows = comm.list.slice(0, COMM_SLOTS).map((c, i) => `<li data-cid="${c.id}"><span class="swatch k${i}"></span><div>
+    const rows = comm.list.slice(0, COMM_SLOTS).map((c, i) => `<li data-cid="${c.id}"><div>${"" /* No map (Trang): no colour dot */}
         <strong>Community ${c.id}</strong> <span class="roles">${c.members.length} people</span>
         <div class="where">${c.members.slice(0, 4).map(id => esc(nameOf(id))).join(", ")}${c.members.length > 4 ? ` and ${c.members.length - 4} more` : ""}</div></div></li>`);
-    if (comm.list.length > COMM_SLOTS) rows.push(`<li data-cid="other"><span class="swatch kother"></span><div>${comm.list.length - COMM_SLOTS} smaller communities, and people in none</div></li>`);
+    if (comm.list.length > COMM_SLOTS) rows.push(`<li data-cid="other"><div>${comm.list.length - COMM_SLOTS} smaller communities, and people in none</div></li>`);
     return `<h3>What BigCLAM learned, ${cutoff - 10}–${cutoff - 1}</h3>
       <div class="seg method-seg" role="group" aria-label="Community method">
         ${["bigclam", "weighted"].map(k => `<button type="button" data-method="${k}" aria-pressed="${k === method}">${esc(METHODS[k])}</button>`).join("")}
       </div>
       <p class="hint">${about}</p>${"" /* Guided steps: no map on this tab, so no "show on the map" button */}
       <p class="comm-check"><strong>${chk.single} of ${chk.communities}</strong> communities (${share}%) are just one show's team.
-        ${method === "bigclam" ? "A community that is one show's team can't tell apart people who already shared that show, so it can't predict who works together again (H3)." : ""}
+        ${method === "bigclam" ? "A community that is one show's team can't tell apart people who already shared that show, so it can't predict who works together again." : ""}
         ${method === "weighted" ? "Weighting by team size gives fewer show teams: communities reach across shows, and the score recovers some signal." : ""}</p>
       <ul class="cohort-legend comm-legend">${rows.join("")}</ul>`;
   }
@@ -396,17 +399,29 @@ export function predictMode() {
 
   // --- Guided steps (Trang) ---------------------------------------------------------------------
 
-  /** Guided steps: one-show-team communities over all windows (plain BigCLAM). */
-  function pooledCheck() {
-    if (guide.pooledCheck) return guide.pooledCheck;
+  /** Guided steps: one-show-team communities over all windows, for "bigclam" or "weighted". */
+  function pooledCheck(method = "bigclam") {
+    guide.pooledCheck ??= {};
+    if (guide.pooledCheck[method]) return guide.pooledCheck[method];
     const { db } = ctxRef;
     let single = 0, communities = 0;
     for (const T of db.meta.network.cutoffs) {
-      const c = showTeamCheck(db, NETWORK, T, "bigclam");
+      const c = showTeamCheck(db, NETWORK, T, method);
       single += c.single;
       communities += c.communities;
     }
-    return (guide.pooledCheck = { single, communities });
+    return (guide.pooledCheck[method] = { single, communities });
+  }
+
+  /** Guided steps: pooled AUC bars for the given scores (the first one highlighted), chance at 0.5. */
+  function aucBars(keys) {
+    const P = ctxRef.db.models.auc.pooled;
+    return keys.map((k, i) => {
+      const v = P[k], w = Math.max(0, Math.min(100, ((v - 0.3) / 0.5) * 100));
+      return `<div class="guide-bar${i === 0 ? " sel" : ""}"><span class="guide-bar-label">${esc(SCORE_INFO[k].label)}</span>
+        <span class="guide-bar-track"><span class="guide-bar-fill" style="width:${w}%"></span><span class="guide-bar-chance" style="left:40%"></span></span>
+        <span class="guide-bar-val">${v.toFixed(2)}</span></div>`;
+    }).join("");
   }
 
   /** Guided steps: the three pairs of step 3, with their real reunion rates (all windows). */
@@ -417,17 +432,20 @@ export function predictMode() {
       return { n: list.length, rate: d3.mean(list, r => +(r.p.reunion_shows > 0)) ?? 0 };
     };
     return [
-      { key: "big", label: "Two people who met on a big team (9+ people), their only show together", ...rate(3, 1, 1) },
-      { key: "small", label: "Two people who met on a small team (2–3 people), their only show together", ...rate(0, 1, 1) },
-      { key: "partners", label: "Two people on a small team (2–3) who did 3+ shows together in those 10 years", ...rate(0, 3, Infinity) },
+      // the same pairs and outcome as steps 2 and 4: shows together are counted inside one 10-year
+      // window, the outcome is a shared show in the next 10 years (step 16's report table counts
+      // shows before each show instead, so its rates differ; see WORKLOG 2026-12-01)
+      { key: "big", label: "Two people on a big team (9+ people); it was their only show together in the 10 years", ...rate(3, 1, 1) },
+      { key: "small", label: "Two people on a small team (2–3 people); it was their only show together in the 10 years", ...rate(0, 1, 1) },
+      { key: "partners", label: "Two people on a small team (2–3) who did 3 or more shows together in the 10 years", ...rate(0, 3, Infinity) },
     ];
   }
 
   /** Guided steps: the window's BigCLAM communities, each with the show team it matches (if any),
    *  the shows its members came from, and the colour the Collaboration graph tab gives it. */
-  function windowCommunities() {
+  function windowCommunities(method = "bigclam") {
     const { db } = ctxRef;
-    const rows = db.models.communities.bigclam.filter(r => r.cutoff === cutoff);
+    const rows = db.models.communities[method].filter(r => r.cutoff === cutoff);
     const teams = new Map();
     for (const c of db.credits) {
       if (!c[NETWORK] || c.year < cutoff - 10 || c.year >= cutoff) continue;
@@ -510,7 +528,7 @@ export function predictMode() {
    *  the hovered community gets a ring in its colour (a member's fill shows their strongest
    *  community), and the caption counts members who show another colour and the hovered person's
    *  other communities. */
-  function overviewGraph(el, wc) {
+  function overviewGraph(el, wc, label = "BigCLAM") {
     const css = getComputedStyle(document.documentElement), tok = n => css.getPropertyValue(n).trim();
     const dark = d3.hcl(tok("--surface-1")).l < 50;
     const colourOf = new Map(wc.list.map((c, i) => [c.cid, d3.hcl((i * 137.508) % 360, 55, dark ? 70 : 58).formatHex()]));
@@ -541,7 +559,7 @@ export function predictMode() {
       .attr("fill", d => fill(d.id)).attr("stroke", tok("--surface-1")).attr("stroke-width", 0.8).style("cursor", "pointer");
     const none = nodes.filter(d => !wc.of.get(d.id)).length;
     const cap = d3.select(el).append("figcaption").attr("class", "overview-cap");
-    const idle = `<span>BigCLAM found <strong>${wc.list.length} communities</strong> among these ${nodes.length} people.
+    const idle = `<span>${label} found <strong>${wc.list.length} communities</strong> among these ${nodes.length} people.
       Each colour is one community${none ? `; <i style="background:${NONE}"></i>grey = in none (${none})` : ""}. Hover over anyone to see their community.</span>`;
     cap.html(idle);
     const title = s => esc(ctxRef.db.showById.get(s)?.title ?? s);
@@ -628,17 +646,11 @@ export function predictMode() {
 
     // 2. AUC: coin flip
     if (done(1)) {
-      const P = db.models.auc.pooled;
-      const bars = ["bigclam", "shows_together", "activity"].map(k => {
-        const v = P[k], w = Math.max(0, Math.min(100, ((v - 0.3) / 0.5) * 100));
-        return `<div class="guide-bar${k === "bigclam" ? " sel" : ""}"><span class="guide-bar-label">${esc(SCORE_INFO[k].label)}</span>
-          <span class="guide-bar-track"><span class="guide-bar-fill" style="width:${w}%"></span><span class="guide-bar-chance" style="left:40%"></span></span>
-          <span class="guide-bar-val">${v.toFixed(2)}</span></div>`;
-      }).join("");
+      const bars = aucBars(["bigclam", "shows_together", "activity"]);
       steps.push(step(2, "Can BigCLAM tell which pairs will work together again?", done(2)
         ? `<p class="guide-a">No better than a coin flip. AUC is how often a pair who reunited is ranked above one who didn't;
             0.5 (the line) is chance. Over all ${db.models.auc.windows.length} windows:</p>${bars}
-          <p class="guide-a">Simply counting shows together, or checking that both are still working, does better. That is H3's answer: rejected.</p>`
+          <p class="guide-a">Simply counting shows together, or checking that both are still working, does better. BigCLAM's communities don't predict who works together again.</p>`
         : `<button type="button" class="btn guide-btn" data-guide="2">Compare BigCLAM with simple rules</button>`));
     }
 
@@ -646,20 +658,42 @@ export function predictMode() {
     if (done(2)) {
       const opts = guessOptions(), best = d3.greatest(opts, o => o.rate);
       const by = BANDS.map((b, i) => d3.mean(withTeams().filter(r => r.band === i), r => r.p.bigclam));
-      steps.push(step(3, "Then what does predict a reunion? Guess first: which pair is most likely to work together again in the next 10 years?",
-        guide.guess == null
+      steps.push(step(3, "Then what does predict a reunion? Guess first: which pair is most likely to work together again?",
+        `<p class="guide-a">Take any 10 years, say ${win}, and a pair who worked together in them. Which pair is most likely to share
+          a show again in the following 10 years (${cutoff}–${cutoff + 9})?</p>` +
+        (guide.guess == null
           ? `<div class="guide-opts">${opts.map(o => `<button type="button" class="btn guide-opt" data-guess="${o.key}">${esc(o.label)}</button>`).join("")}</div>`
           : `<div class="guide-opts answered">${opts.map(o => `<div class="guide-res${o.key === best.key ? " best" : ""}${o.key === guide.guess ? " picked" : ""}">
                 <span class="guide-res-rate">${pct(o.rate)}</span><span>${esc(o.label)}${o.key === guide.guess ? " <em>(your guess)</em>" : ""}</span></div>`).join("")}</div>
             <p class="guide-a">${guide.guess === best.key ? "Right." : "Not quite."} Having already worked together matters most, and huge teams
               almost never reunite. BigCLAM points the other way: its average score is ${d3.format(".2f")(by[3])} for pairs from 9+ teams
               and ${d3.format(".2f")(by[0])} for pairs from 2–3 teams.</p>
-            <p class="guide-a">Now explore on your own: every chart is in the panel on the right.
-              <button type="button" class="link-btn guide-reset">Start over</button></p>`));
+            <p class="hint">Rates over all ${ctxRef.db.models.auc.windows.length} windows, ${ctxRef.db.models.pairs.length.toLocaleString()} pairs.</p>`)));
+    }
+
+    // 4. what if: weighted BigCLAM (exploratory, after H3)
+    if (done(3)) {
+      const pw = pooledCheck("weighted"), wcw = done(4) ? windowCommunities("weighted") : null;
+      steps.push(step(4, `What if BigCLAM knew how big each team was? <span class="guide-tag">exploratory, tried afterwards</span>`, `
+        <p class="guide-a">Step 3 showed that big teams rarely reunite, yet plain BigCLAM treats every shared show the same.
+          The <strong>weighted</strong> version counts a link by team size: a show shared by a duo counts 1, by a 20-person revue only 1/19.</p>
+        ${done(4) ? `
+          <figure class="overview" data-overview-w></figure>
+          <p class="guide-a">Same people in the same places as in step 1; only the colours (communities) changed. Hover to compare:
+            <strong>${pct(pw.single / pw.communities)}</strong> of weighted communities are one show's team over all windows
+            (${pw.single} of ${pw.communities}), against <strong>${pct(pc.single / pc.communities)}</strong> for plain BigCLAM;
+            in ${win}, ${wcw.list.filter(c => c.exact).length} of ${wcw.list.length}. More of its groups reach across shows.</p>
+          <p class="guide-a">And it predicts better (AUC over all ${db.models.auc.windows.length} windows; 0.5 is chance):</p>
+          ${aucBars(["weighted", "bigclam", "shows_together", "activity"])}
+          <p class="guide-a guide-take">Weighting by team size turns BigCLAM from a coin flip into something as good as counting shows
+            together, but still not as good as "both still working". We tried it after plain BigCLAM failed, so it doesn't change the answer above.</p>
+          <p class="guide-a">Now explore on your own: every chart is in the panel on the right.
+            <button type="button" class="link-btn guide-reset">Start over</button></p>`
+        : `<button type="button" class="btn guide-btn" data-guide="4">Show me the weighted version</button>`}`));
     }
     return `<div class="story-inner">
       <h2>Do BigCLAM's communities predict who works together again?</h2>
-      <p class="sub">Hypothesis H3, in three steps. Window: ${win}; move the timeline to change it.</p>
+      <p class="sub">In three steps and a what-if. Window: ${win}; move the timeline to change it.</p>
       <ol class="guide">${steps.join("")}</ol></div>`;
   }
 
@@ -675,6 +709,8 @@ export function predictMode() {
     if (fig2 && exMix) miniGraph(fig2, exMix, wc.teams);
     const ov = story.querySelector("[data-overview]");
     if (ov) overviewGraph(ov, wc);
+    const ovw = story.querySelector("[data-overview-w]");   // step 4: same layout, weighted communities
+    if (ovw) overviewGraph(ovw, windowCommunities("weighted"), "Weighted BigCLAM");
     const redraw = () => { renderStory(); story.querySelector(".guide-step:last-child")?.scrollIntoView({ behavior: "smooth", block: "nearest" }); };
     story.querySelectorAll("[data-guide]").forEach(b => b.addEventListener("click", () => { guide.shown.add(+b.dataset.guide); redraw(); }));
     story.querySelectorAll("[data-guess]").forEach(b => b.addEventListener("click", () => { guide.guess = b.dataset.guess; redraw(); }));
@@ -718,7 +754,7 @@ export function predictMode() {
     const tieMost = d3.greatest(d3.rollups(ranked, v => v.length, p => p[score]), d => d[1]);
     panel.innerHTML = `
       <h2>Who works together again?</h2>
-      <p class="sub">H3. Every pair who shared a show in ${cutoff - 10}–${cutoff - 1} gets a score from that window only.
+      <p class="sub">Every pair who shared a show in ${cutoff - 10}–${cutoff - 1} gets a score from that window only.
         Did they share a show in ${cutoff}–${cutoff + 9}? A good score ranks the pairs who did near the top.</p>
       <p class="hint">${"" /* Guided steps */}The story is on the left. Everything here is for exploring on your own.</p>
       <div class="seg score-seg" role="group" aria-label="Score">
@@ -747,10 +783,8 @@ export function predictMode() {
         ${w?.pairs ?? ranked.length} pairs in this window${base ? ` (${(hits / TOP / base).toFixed(1)}×)` : ""}.
         ${tieTop > TOP ? `<br>${tieTop} pairs tie at the top score, so this top ${TOP} is partly arbitrary.` : ""}
         ${tieMost && tieMost[1] > ranked.length / 2 ? `<br>${pct(tieMost[1] / ranked.length)} of pairs have the same score (${info.fmt(tieMost[0])}): the score can't tell them apart.` : ""}</p>
-      <div class="legend">
-        <span><span class="key pred-hit"></span>worked together again (arc: from their last show together to where they reunited)</span>
-        <span><span class="key pred-miss"></span>did not</span>
-      </div>
+      <p class="hint">${"" /* No map (Trang): the legend described map marks and arcs; now it describes the list */}✓ = worked together
+        again in ${cutoff}–${cutoff + 9}, with the show; ✗ = did not. Click a pair to open both careers.</p>
       <ol class="pair-list event-list">${top.map(pairRow).join("")}</ol>
       <h3>Missed: reunited, but ranked low</h3>
       <ol class="pair-list event-list missed">${missed.map(pairRow).join("") || `<li class="none">No pair reunited in this window.</li>`}</ol>`;
@@ -771,18 +805,12 @@ export function predictMode() {
       Pale or "few" cells have fewer than 15 pairs.`;
     panel.querySelectorAll(".seg button[data-score]").forEach(b => b.addEventListener("click", () => setScore(b.dataset.score)));
     panel.querySelectorAll(".seg button[data-method]").forEach(b => b.addEventListener("click", () => go({ method: b.dataset.method })));
-    panel.querySelectorAll(".comm-legend li[data-cid]").forEach(li => {
-      const cid = li.dataset.cid === "other" ? "other" : +li.dataset.cid;
-      li.addEventListener("pointerenter", () => { if (mapView === "communities") focusComm(cid); });
-      li.addEventListener("pointerleave", () => { if (mapView === "communities") focusComm(null); });
-    });
+    // No map (Trang): hovering the communities list used to highlight them on the map; nothing to do now
     renderStory();   // Guided steps: the story follows the window
     const all = [...top, ...missed];
     panel.querySelectorAll(".pair-list li[data-key]").forEach(li => {
       const d = all.find(x => x.person_a + x.person_b === li.dataset.key);
-      li.addEventListener("pointerenter", () => highlight(d));
-      li.addEventListener("pointerleave", () => highlight(null));
-      li.addEventListener("click", () => openCareers(d));
+      li.addEventListener("click", () => openCareers(d));   // No map (Trang): no hover highlight on the map
     });
   }
 
@@ -816,7 +844,7 @@ export function predictMode() {
   }
 
   return {
-    id: "predict", label: "Predict", caption: "H3: who reunites?", usesYear: true,
+    id: "predict", label: "Predict", caption: "Who reunites?", usesYear: true,
 
     enter(ctx) {
       ctxRef = ctx;
