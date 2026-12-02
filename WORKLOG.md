@@ -894,6 +894,35 @@ The show map will show where teams worked within NYC as time passes, so each sho
 - Merged Ruby's layout changes (full-height maps, refit on resize) into `test-collab-graph`. Conflicts were only add-ons: `WORKLOG.md` and `style.css` keep both sides; `index.html` re-stamped with `bump_version.py`.
 - The graph tab used to hide the map (`display: none`) and take the map's height once. With the new refit in `stage.js`, a resize or tab switch on the graph tab would then measure the hidden map as 0 px wide. The graph now leaves the map in place but invisible and covers the same box (`position: absolute`), so the stage keeps sizing the map and the graph follows: 757 × 754 px, the same as the map, on a 1400 × 1000 window. A `ResizeObserver` keeps the graph centred when the box changes. Checked in Chrome: resize on the graph tab leaves the map at full size, and switching back to Shows shows the map intact.
 
+## 2026-12-01: Predict becomes a guided H3 story (Trang)
+
+- **Why:** the professor endorsed guided questions (Nov 23 feedback). The Predict tab had all the H3 evidence but read like a results report, and its map didn't help: where a pair met doesn't matter for H3, and communities on the map pile up in Midtown.
+- **Layout:** the map is gone from Predict. It stays in the layout but invisible (so `stage.js` keeps sizing it), and a story column covers it. Ruby's charts stay in the right panel, unchanged, for exploring on your own; only the "Map: top pairs / communities" switch and the "show on the map" button are removed. All changes in `viz/js/modes/predict.js` (Ruby's file) are marked "Guided steps".
+- **The story**, three steps; each answer appears after one click, and the next step after the previous is answered:
+  1. **"What kinds of groups does BigCLAM find?"** A small static graph of everyone in the window (a line = a shared show, as in the Collaboration graph tab), with every BigCLAM community in its own colour (each person shows their strongest community; grey = none) and the count in the caption (1950s: 50 communities among 233 people, 9 in none). Hues are spread evenly around the colour wheel at one lightness, so no group of colours reads as a category (a first version used two colours, one-show vs spans-shows, which looked like a clustering result). Hovering a person lights up their whole community and names it ("✓ exactly the team of *…*" or "its 19 members are spread over 9 shows (the most, 8, on *Peter Pan*)"). This replaced a link to the Collaboration graph tab: the tabs stay separate, and the graph tab's community colouring shows only the 7 largest communities, which are mostly the cross-show exceptions (only 3 of 7 are one show's team in the 1950s), so it hid the point. "Show me" then reveals:
+     - **73%** of communities over all windows (**673 of 919**) are exactly one show's team (1950s: 38 of 50).
+     - Two small drawings, lines coloured by the show the two people shared. One one-show community, picked as the one whose members have the longest careers (1950s: *The Sound of Music*, all one colour). And the biggest community that spans shows, with its three busiest members and their Broadway shows by the end of the window (1950s: 19 people across 9 shows). Both captions name the window.
+     - A table of the window's communities and what each one really is ("✓ the team of *Candide*", or "spread over 9 shows (the most, 8 of 19, on *Peter Pan*)"): 4 one-show and 2 spanning examples, or all with "show all".
+  2. **"Can BigCLAM tell which pairs will work together again?"** Pooled AUC bars: **BigCLAM 0.49** (chance 0.5) vs shows together 0.62 and both still working 0.68. H3 rejected.
+  3. **"Then what does predict a reunion? Guess first."** Three pairs, then their real reunion rates over all windows: met on a 9+ team, only show together **0.7%**; 2–3 team, only show together **6.0%**; 2–3 team with 3+ shows together in the window **51%**. BigCLAM's average score is higher for 9+ teams (8.11) than for 2–3 teams (3.66), the wrong way round.
+- All numbers are computed in the browser from `models.json`. The step-3 rates count shows together inside the 10-year window, so they differ a little from step 16's table, which counts shows before.
+- Checked in Chrome (light), 1950–1959: the embedded graph and hovering, the reveal, both drawings, the table (6 rows / all 50), steps 2–3, and leaving the tab (the map comes back on Shows); no errors.
+
+## 2026-12-01: Predict tab: to do (Trang)
+
+- **Review the right panel** ("explore on your own", Ruby's charts) now that the story carries the argument: what to keep, cut or reorder.
+- **Rewrite its instructions.** Some still refer to the map that's gone, e.g. the top-pairs legend ("arc: from their last show together to where they reunited") and hovering a pair, which highlights marks on the hidden map.
+- **Step 3 definition:** its rates count shows together inside the 10-year window (51% for small teams with 3+ shows), while step 16's table counts shows before (68%). Pick one so the story and the report agree.
+- ~~**Step-1 graph jumps on redraw**~~ Checked: it didn't jump (d3's starting layout is deterministic). Each drawing's layout is now still computed once per window and reused.
+- **Hover only:** the step-1 graph and the drawings don't work on touch screens or with a keyboard. Add tap or click.
+- ~~**Overlapping communities**~~ Done: on hover every member of the community is ringed in its colour (a member's fill shows their strongest community), and the caption says how many members show another colour and which other communities the hovered person is in (16% of people are in 2+ plain BigCLAM communities).
+- **50 colours:** some communities look alike; an outline around the hovered community would help.
+- **Default window:** the story opens on whatever year the timeline is at. Consider starting on a clear decade (the 1950s).
+- **Checks:** dark mode, a narrow (phone) layout.
+- **Ruby:** tell her the map is gone from her tab, and have her review the "Guided steps" changes.
+- **Optional epilogue:** weighted BigCLAM (team-size weights) recovers some signal (AUC 0.64); could be a short "what if" after step 3.
+- ~~**Hidden map still drawing**~~ Done: Predict no longer creates its map layer, zoom listener or zoom-to (`drawMap()` is no longer called); the story still follows the timeline.
+
 ## Open items (as of 2026-11-09)
 
 - **Original-production flag:** in the spotchecks, about 8 of 50 credits had an "unknown" flag the article answers. Surname-only names remain ("Kidd", "Robbins", "Hamlin").

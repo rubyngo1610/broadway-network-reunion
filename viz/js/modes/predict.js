@@ -11,6 +11,20 @@
 // sits at the theatre of their last show in it, coloured by their strongest community (plain or
 // weighted BigCLAM); the panel shows how many communities are just one show's team (why H3 failed).
 //
+// Guided steps (Trang, 2026-12-01): the H3 story replaces the map. The map stays in the layout
+// but invisible (so stage.js keeps sizing it) and a story column covers it; Ruby's charts stay in
+// the right panel for exploring on your own (the map toggle buttons are gone). Three steps, each
+// revealed by one click, the next appearing once the previous is answered:
+//   1. "What kinds of groups does BigCLAM find?" A small static graph of the window (everyone, a
+//      line = a shared show) is coloured by whether each person's community is one show's team,
+//      spans shows, or neither; hovering lights up a community and names it. "Show me" reveals the
+//      share of communities that are one show's team, two small drawings (one community that is
+//      a single show's team, and the biggest that spans shows; each line coloured by its show),
+//      and a table of the window's communities with the show each one matches.
+//   2. "Can BigCLAM tell which pairs will work together again?" Pooled AUC: a coin flip.
+//   3. "Then what does predict a reunion? Guess first." Three pairs, then their real rates.
+// Every number is computed from db.models. Everything added for this is marked "Guided steps".
+//
 // Data: db.models (viz/data/models.json, scripts/17_export_model_viz.py).
 // URL: #predict?score=bigclam&map=pairs|communities&method=bigclam|weighted&year=1955
 import * as d3 from "https://cdn.jsdelivr.net/npm/d3@7.9.0/+esm";
@@ -38,6 +52,12 @@ export function predictMode() {
   let ranked = [], top = [], missed = [];
   let mapView = "pairs", method = "bigclam", comm = null, commFocus = null;
   const COMM_SLOTS = 7;   // categorical colours --cat-1..7, validated in this order; the rest grey
+  // Guided steps: which answers are shown, the step-3 guess, whether "All the charts" is open, and
+  // the all-windows one-show-team count (computed once)
+  const guide = { shown: new Set(), guess: null, allRows: false, pooledCheck: null };
+  let story = null;   // Guided steps: the story column that covers the map
+  let active = false;  // Guided steps: the tab is open (replaces the hidden map layer as the "is open" check)
+  const layouts = new Map();   // Guided steps: "cutoff|drawing" -> Map(id -> [x, y]): each layout is computed once
 
   const nameOf = id => ctxRef.db.personById.get(id)?.name ?? id;
   const short = id => { const p = nameOf(id).replace(/,/g, "").split(" "); while (p.length > 1 && /^(II|III|IV|Jr\.?|Sr\.?)$/i.test(p.at(-1))) p.pop(); return p.at(-1); };
@@ -177,8 +197,7 @@ export function predictMode() {
       <div class="seg method-seg" role="group" aria-label="Community method">
         ${["bigclam", "weighted"].map(k => `<button type="button" data-method="${k}" aria-pressed="${k === method}">${esc(METHODS[k])}</button>`).join("")}
       </div>
-      <p class="hint">${about} ${mapView === "communities" ? "Each dot is a person at the theatre of their last show in the window, coloured by their strongest community."
-        : `<button type="button" class="link-btn show-comm">Show the communities on the map</button>`}</p>
+      <p class="hint">${about}</p>${"" /* Guided steps: no map on this tab, so no "show on the map" button */}
       <p class="comm-check"><strong>${chk.single} of ${chk.communities}</strong> communities (${share}%) are just one show's team.
         ${method === "bigclam" ? "A community that is one show's team can't tell apart people who already shared that show, so it can't predict who works together again (H3)." : ""}
         ${method === "weighted" ? "Weighting by team size gives fewer show teams: communities reach across shows, and the score recovers some signal." : ""}</p>
@@ -375,6 +394,310 @@ export function predictMode() {
     return cells;
   }
 
+  // --- Guided steps (Trang) ---------------------------------------------------------------------
+
+  /** Guided steps: one-show-team communities over all windows (plain BigCLAM). */
+  function pooledCheck() {
+    if (guide.pooledCheck) return guide.pooledCheck;
+    const { db } = ctxRef;
+    let single = 0, communities = 0;
+    for (const T of db.meta.network.cutoffs) {
+      const c = showTeamCheck(db, NETWORK, T, "bigclam");
+      single += c.single;
+      communities += c.communities;
+    }
+    return (guide.pooledCheck = { single, communities });
+  }
+
+  /** Guided steps: the three pairs of step 3, with their real reunion rates (all windows). */
+  function guessOptions() {
+    const rows = withTeams();
+    const rate = (band, lo, hi) => {
+      const list = rows.filter(r => r.band === band && r.p.shows_together >= lo && r.p.shows_together <= hi);
+      return { n: list.length, rate: d3.mean(list, r => +(r.p.reunion_shows > 0)) ?? 0 };
+    };
+    return [
+      { key: "big", label: "Two people who met on a big team (9+ people), their only show together", ...rate(3, 1, 1) },
+      { key: "small", label: "Two people who met on a small team (2–3 people), their only show together", ...rate(0, 1, 1) },
+      { key: "partners", label: "Two people on a small team (2–3) who did 3+ shows together in those 10 years", ...rate(0, 3, Infinity) },
+    ];
+  }
+
+  /** Guided steps: the window's BigCLAM communities, each with the show team it matches (if any),
+   *  the shows its members came from, and the colour the Collaboration graph tab gives it. */
+  function windowCommunities() {
+    const { db } = ctxRef;
+    const rows = db.models.communities.bigclam.filter(r => r.cutoff === cutoff);
+    const teams = new Map();
+    for (const c of db.credits) {
+      if (!c[NETWORK] || c.year < cutoff - 10 || c.year >= cutoff) continue;
+      if (!teams.has(c.show)) teams.set(c.show, new Set());
+      teams.get(c.show).add(c.person);
+    }
+    // colours as in the graph tab (graph.js): strongest community per person, largest first
+    const best = new Map();
+    for (const r of rows) if (!best.has(r.person_id) || best.get(r.person_id).strength < r.strength) best.set(r.person_id, r);
+    const order = [...d3.rollup([...best.values()], v => v.length, r => r.community_id)].sort((a, b) => b[1] - a[1]).map(d => d[0]);
+    const slot = new Map(order.map((c, i) => [c, i]));
+    const list = [...d3.group(rows, r => r.community_id)].map(([cid, rs]) => {
+      const ids = rs.sort((a, b) => b.strength - a.strength).map(r => r.person_id);
+      const exact = [...teams].find(([, t]) => ids.every(p => t.has(p)))?.[0];
+      const shows = [...teams].map(([s, t]) => [s, ids.filter(p => t.has(p)).length]).filter(d => d[1] >= 2).sort((a, b) => b[1] - a[1]);
+      return { cid, ids, exact, shows, slot: slot.get(cid) };
+    }).sort((a, b) => b.ids.length - a.ids.length);
+    const byId = new Map(list.map(c => [c.cid, c]));
+    const of = new Map([...best].map(([p, r]) => [p, byId.get(r.community_id)]));   // person -> strongest community
+    // person -> every community they belong to, strongest first (BigCLAM communities overlap)
+    const all = new Map([...d3.group(rows, r => r.person_id)].map(([p, rs]) =>
+      [p, rs.sort((a, b) => b.strength - a.strength).map(r => byId.get(r.community_id))]));
+    return { list, teams, of, all };
+  }
+
+  /** Guided steps: a small drawing of one community: its members, a line for each pair who shared a
+   *  show in the window, coloured by that show (the show most of them were on first). */
+  function miniGraph(el, c, teams) {
+    const css = getComputedStyle(document.documentElement), tok = n => css.getPropertyValue(n).trim();
+    const showColour = new Map(c.shows.map(([s], i) => [s, i < 6 ? tok(`--cat-${i + 1}`) : tok("--text-muted")]));
+    const links = [], seen = new Set();
+    for (const [s] of c.shows) {
+      const on = c.ids.filter(p => teams.get(s).has(p));
+      for (let i = 0; i < on.length; i++) for (let j = i + 1; j < on.length; j++) {
+        const k = [on[i], on[j]].sort().join("|");
+        if (!seen.has(k)) { seen.add(k); links.push({ source: on[i], target: on[j], show: s }); }
+      }
+    }
+    const nodes = c.ids.map(id => ({ id }));
+    const sim = d3.forceSimulation(nodes).force("link", d3.forceLink(links).id(d => d.id).distance(40))
+      .force("charge", d3.forceManyBody().strength(-110)).force("center", d3.forceCenter(0, 0))
+      .force("collide", d3.forceCollide(12)).stop();
+    settle(sim, nodes, `${cutoff}|${c.cid}`);   // static layout, computed once per window
+    // fit the drawing, but never smaller than 280 x 180 units, so a small community isn't blown up
+    const [x0, x1] = d3.extent(nodes, d => d.x), [y0, y1] = d3.extent(nodes, d => d.y), pad = 30;
+    const vw = Math.max(280, x1 - x0 + 2 * pad), vh = Math.max(180, y1 - y0 + 2 * pad);
+    const svg = d3.select(el).append("svg").attr("class", "mini-graph")
+      .attr("viewBox", [(x0 + x1) / 2 - vw / 2, (y0 + y1) / 2 - vh / 2, vw, vh])
+      .attr("role", "img").attr("aria-label", "Members of one community, linked by the shows they shared");
+    svg.append("g").selectAll("line").data(links).join("line")
+      .attr("x1", l => l.source.x).attr("y1", l => l.source.y).attr("x2", l => l.target.x).attr("y2", l => l.target.y)
+      .attr("stroke", l => showColour.get(l.show)).attr("stroke-width", 1.8).attr("stroke-opacity", 0.85);
+    svg.append("g").selectAll("circle").data(nodes).join("circle").attr("cx", d => d.x).attr("cy", d => d.y).attr("r", 4.5)
+      .attr("fill", tok("--text-secondary")).attr("stroke", tok("--page")).attr("stroke-width", 1.5)
+      .on("pointermove", (ev, d) => showTooltip(ev, `<div class="t-title">${esc(nameOf(d.id))}</div>`)).on("pointerleave", hideTooltip);
+    if (nodes.length <= 16) svg.append("g").selectAll("text").data(nodes).join("text").attr("x", d => d.x).attr("y", d => d.y - 8)
+      .attr("text-anchor", "middle").attr("font-size", 10).attr("fill", tok("--text-primary"))
+      .attr("stroke", tok("--page")).attr("stroke-width", 3).attr("paint-order", "stroke").text(d => short(d.id));
+    const used = c.shows.filter(([s]) => links.some(l => l.show === s));   // only shows that colour a line
+    const key = used.slice(0, 4).map(([s, n]) => `<span><i style="background:${showColour.get(s)}"></i><em>${esc(ctxRef.db.showById.get(s)?.title ?? s)}</em> (${n})</span>`).join("");
+    d3.select(el).append("div").attr("class", "mini-key")
+      .html(key + (used.length > 4 ? `<span>and ${used.length - 4} more shows</span>` : ""));
+  }
+
+  /** Guided steps: a static layout, computed the first time and reused after (saves recomputing on redraws). */
+  function settle(sim, nodes, key) {
+    const saved = layouts.get(key);
+    if (saved) nodes.forEach(d => { [d.x, d.y] = saved.get(d.id) ?? [0, 0]; });
+    else {
+      for (let i = 0; i < 300; i++) sim.tick();
+      layouts.set(key, new Map(nodes.map(d => [d.id, [d.x, d.y]])));
+    }
+  }
+
+  /** Guided steps: the whole window's collaboration network, small and static (a line = a shared
+   *  show in the window, as in the Collaboration graph tab). Every BigCLAM community gets its own
+   *  colour (each person shows their strongest one; grey = none): hues spread evenly around the
+   *  wheel at one lightness and chroma, so no group of colours reads as a category. Hovering a
+   *  person lights up their community and names it underneath. Communities overlap: every member of
+   *  the hovered community gets a ring in its colour (a member's fill shows their strongest
+   *  community), and the caption counts members who show another colour and the hovered person's
+   *  other communities. */
+  function overviewGraph(el, wc) {
+    const css = getComputedStyle(document.documentElement), tok = n => css.getPropertyValue(n).trim();
+    const dark = d3.hcl(tok("--surface-1")).l < 50;
+    const colourOf = new Map(wc.list.map((c, i) => [c.cid, d3.hcl((i * 137.508) % 360, 55, dark ? 70 : 58).formatHex()]));
+    const NONE = tok("--map-theatre");
+    const fill = id => { const c = wc.of.get(id); return c ? colourOf.get(c.cid) : NONE; };
+    const links = [], seen = new Set();
+    for (const team of wc.teams.values()) {
+      const t = [...team];
+      for (let i = 0; i < t.length; i++) for (let j = i + 1; j < t.length; j++) {
+        const k = [t[i], t[j]].sort().join("|");
+        if (!seen.has(k)) { seen.add(k); links.push({ source: t[i], target: t[j] }); }
+      }
+    }
+    const nodes = [...new Set([...wc.teams.values()].flatMap(t => [...t]))].map(id => ({ id }));
+    const sim = d3.forceSimulation(nodes).force("link", d3.forceLink(links).id(d => d.id).distance(22).strength(0.7))
+      .force("charge", d3.forceManyBody().strength(-22).distanceMax(200))
+      .force("x", d3.forceX().strength(0.07)).force("y", d3.forceY().strength(0.07))
+      .force("collide", d3.forceCollide(4.5)).stop();
+    settle(sim, nodes, `${cutoff}|overview`);   // static layout, computed once per window
+    const [x0, x1] = d3.extent(nodes, d => d.x), [y0, y1] = d3.extent(nodes, d => d.y), pad = 14;
+    const svg = d3.select(el).append("svg").attr("class", "overview-graph")
+      .attr("viewBox", [x0 - pad, y0 - pad, x1 - x0 + 2 * pad, y1 - y0 + 2 * pad])
+      .attr("role", "img").attr("aria-label", "Everyone in the window, linked by shared shows, coloured by their BigCLAM community");
+    const line = svg.append("g").selectAll("line").data(links).join("line")
+      .attr("x1", l => l.source.x).attr("y1", l => l.source.y).attr("x2", l => l.target.x).attr("y2", l => l.target.y)
+      .attr("stroke", tok("--text-muted")).attr("stroke-opacity", 0.35).attr("stroke-width", 0.8);
+    const dot = svg.append("g").selectAll("circle").data(nodes).join("circle").attr("cx", d => d.x).attr("cy", d => d.y).attr("r", 3.6)
+      .attr("fill", d => fill(d.id)).attr("stroke", tok("--surface-1")).attr("stroke-width", 0.8).style("cursor", "pointer");
+    const none = nodes.filter(d => !wc.of.get(d.id)).length;
+    const cap = d3.select(el).append("figcaption").attr("class", "overview-cap");
+    const idle = `<span>BigCLAM found <strong>${wc.list.length} communities</strong> among these ${nodes.length} people.
+      Each colour is one community${none ? `; <i style="background:${NONE}"></i>grey = in none (${none})` : ""}. Hover over anyone to see their community.</span>`;
+    cap.html(idle);
+    const title = s => esc(ctxRef.db.showById.get(s)?.title ?? s);
+    dot.on("pointerenter", (ev, d) => {
+      const c = wc.of.get(d.id), members = new Set(c?.ids ?? [d.id]);
+      // Overlaps: a member whose strongest community is another one keeps that colour as its fill,
+      // so every member gets a ring in this community's colour; the caption says how many.
+      const ring = c ? colourOf.get(c.cid) : null;
+      dot.attr("opacity", x => (members.has(x.id) ? 1 : 0.15)).attr("r", x => (members.has(x.id) ? 5 : 3.6))
+        .attr("stroke", x => (ring && members.has(x.id) ? ring : tok("--surface-1")))
+        .attr("stroke-width", x => (ring && members.has(x.id) ? 2.2 : 0.8));
+      dot.filter(x => members.has(x.id)).raise();
+      line.attr("stroke-opacity", l => (members.has(l.source.id) && members.has(l.target.id) ? 0.9 : 0.06));
+      const otherFill = c ? c.ids.filter(id => wc.of.get(id)?.cid !== c.cid).length : 0;
+      const alsoIn = (wc.all.get(d.id) ?? []).filter(x => x.cid !== c?.cid).map(x => x.cid);
+      cap.html(`<span>${c   /* one span, so the caption's flex layout keeps it one sentence */
+        ? `<strong>${esc(nameOf(d.id))}</strong> is in community ${c.cid}, ${c.ids.length} people:
+           ${c.exact ? `<strong>✓ exactly the team of <em>${title(c.exact)}</em></strong>` : `its ${c.ids.length} members are spread over ${c.shows.length} shows (the most, ${c.shows[0]?.[1] ?? 0}, on <em>${title(c.shows[0]?.[0])}</em>)`}.
+           ${alsoIn.length ? `${esc(nameOf(d.id))} is also in ${alsoIn.length > 1 ? `communities ${alsoIn.slice(0, -1).join(", ")} and ${alsoIn.at(-1)}` : `community ${alsoIn[0]}`}.` : ""}
+           ${otherFill ? `<span class="overview-note">Communities overlap: ${otherFill} of these ${c.ids.length} ${otherFill === 1 ? "belongs" : "belong"} more strongly to another
+             community, so ${otherFill === 1 ? "that dot shows" : "their dots show"} that colour. The ring marks everyone in community ${c.cid}.</span>` : ""}`
+        : `<strong>${esc(nameOf(d.id))}</strong> is in no community.`}</span>`);
+    }).on("pointerleave", () => {
+      dot.attr("opacity", 1).attr("r", 3.6).attr("stroke", tok("--surface-1")).attr("stroke-width", 0.8);
+      line.attr("stroke-opacity", 0.35);
+      cap.html(idle);
+    });
+  }
+
+  /** Guided steps: the two drawn examples: the one-show community whose members have the most
+   *  shows in their whole careers (better-known names), and the biggest community that spans shows. */
+  function examples(wc) {
+    const career = id => ctxRef.db.career(id, NETWORK).length;
+    const exEx = d3.greatest(wc.list.filter(c => c.exact && c.ids.length >= 4), c => d3.mean(c.ids, career));
+    return { exEx, exMix: wc.list.find(c => !c.exact) };
+  }
+
+  /** Guided steps: a community's three busiest members: [id, shows in their career up to the end of the window]. */
+  function busiest(c) {
+    const by = id => ctxRef.db.career(id, NETWORK).filter(x => x.year < cutoff).length;
+    return c.ids.map(id => [id, by(id)]).sort((a, b) => b[1] - a[1]).slice(0, 3);
+  }
+
+  /** Guided steps: the story column (covers the map). */
+  function storyHtml(wc) {
+    const { db } = ctxRef;
+    const done = k => guide.shown.has(k) || (k === 3 && guide.guess != null);
+    const step = (n, q, body) => `<li class="guide-step${done(n) ? " done" : ""}"><div class="guide-q"><span class="guide-n">${n}</span>${q}</div>${body}</li>`;
+    const steps = [];
+    const win = `${cutoff - 10}–${cutoff - 1}`;
+    const title = s => esc(db.showById.get(s)?.title ?? s), yearOf = s => db.showById.get(s)?.year ?? "";
+
+    // 1. communities = show teams
+    const pc = pooledCheck(), single = wc.list.filter(c => c.exact).length;
+    const { exEx, exMix } = examples(wc);
+    const ordered = [...wc.list.filter(c => c.exact), ...wc.list.filter(c => !c.exact)];
+    const rowsShown = guide.allRows ? ordered : [...wc.list.filter(c => c.exact).slice(0, 4), ...wc.list.filter(c => !c.exact).slice(0, 2)];
+    const row = c => `<tr><td>${c.cid}</td><td>${c.ids.length}</td>
+        <td>${c.ids.slice(0, 4).map(id => esc(nameOf(id))).join(", ")}${c.ids.length > 4 ? `, +${c.ids.length - 4}` : ""}</td>
+        <td>${c.exact ? `✓ the team of <em>${title(c.exact)}</em> (${yearOf(c.exact)})`
+          : `spread over ${c.shows.length} shows (the most, ${c.shows[0]?.[1] ?? 0} of ${c.ids.length}, on <em>${title(c.shows[0]?.[0])}</em>)`}</td></tr>`;
+    steps.push(step(1, "What kinds of groups does BigCLAM find?", `
+      <p class="guide-a">BigCLAM learns overlapping groups of people (communities) from who worked with whom in ${win}.
+        Below, everyone from those years: a line means two people shared a show. <strong>Hover over people</strong> to light up
+        their community. What do you notice about the groups it finds?</p>
+      <figure class="overview" data-overview></figure>
+      ${done(1) ? `
+        <p class="guide-a"><strong>Most are just one show's team.</strong> Across all windows, <strong>${pc.single} of ${pc.communities}</strong>
+          communities (${pct(pc.single / pc.communities)}) are exactly the creative team of a single show; in ${win}, ${single} of ${wc.list.length}.</p>
+        <div class="mini-figs">
+          ${exEx ? `<figure class="mini" data-mini="exact"><figcaption><strong>Community ${exEx.cid} (${win}): one show.</strong> Every line is the same colour:
+            all ${exEx.ids.length} people were on <em>${title(exEx.exact)}</em>.</figcaption></figure>` : ""}
+          ${exMix ? `<figure class="mini" data-mini="mixed"><figcaption><strong>Community ${exMix.cid} (${win}): the exception.</strong> Lines of many colours:
+            ${exMix.ids.length} people across ${exMix.shows.length} shows. Its busiest members, with their Broadway shows by ${cutoff - 1}:
+            ${busiest(exMix).map(([id, n]) => `${esc(nameOf(id))} (${n})`).join(", ")}.</figcaption></figure>` : ""}
+        </div>
+        <table class="comm-table"><thead><tr><th>Community</th><th>People</th><th>Who's in it</th><th>What it really is</th></tr></thead>
+          <tbody>${rowsShown.map(row).join("")}</tbody></table>
+        <p class="hint">✓ = every member was on that one show. In the drawings, each line is coloured by the show the two shared.
+          ${wc.list.length > rowsShown.length || guide.allRows ? `<button type="button" class="link-btn guide-rows">${guide.allRows ? "show fewer" : `show all ${wc.list.length}`}</button>` : ""}</p>
+        <p class="guide-a guide-take">A community that is just one show's team can't tell apart people who already worked together,
+          so it can't say who will work together again. The few that reach across shows are usually bigger groups around busier people.</p>`
+      : `<button type="button" class="btn guide-btn" data-guide="1">What did you notice? Show me</button>`}`));
+
+    // 2. AUC: coin flip
+    if (done(1)) {
+      const P = db.models.auc.pooled;
+      const bars = ["bigclam", "shows_together", "activity"].map(k => {
+        const v = P[k], w = Math.max(0, Math.min(100, ((v - 0.3) / 0.5) * 100));
+        return `<div class="guide-bar${k === "bigclam" ? " sel" : ""}"><span class="guide-bar-label">${esc(SCORE_INFO[k].label)}</span>
+          <span class="guide-bar-track"><span class="guide-bar-fill" style="width:${w}%"></span><span class="guide-bar-chance" style="left:40%"></span></span>
+          <span class="guide-bar-val">${v.toFixed(2)}</span></div>`;
+      }).join("");
+      steps.push(step(2, "Can BigCLAM tell which pairs will work together again?", done(2)
+        ? `<p class="guide-a">No better than a coin flip. AUC is how often a pair who reunited is ranked above one who didn't;
+            0.5 (the line) is chance. Over all ${db.models.auc.windows.length} windows:</p>${bars}
+          <p class="guide-a">Simply counting shows together, or checking that both are still working, does better. That is H3's answer: rejected.</p>`
+        : `<button type="button" class="btn guide-btn" data-guide="2">Compare BigCLAM with simple rules</button>`));
+    }
+
+    // 3. guess: partnerships, not communities
+    if (done(2)) {
+      const opts = guessOptions(), best = d3.greatest(opts, o => o.rate);
+      const by = BANDS.map((b, i) => d3.mean(withTeams().filter(r => r.band === i), r => r.p.bigclam));
+      steps.push(step(3, "Then what does predict a reunion? Guess first: which pair is most likely to work together again in the next 10 years?",
+        guide.guess == null
+          ? `<div class="guide-opts">${opts.map(o => `<button type="button" class="btn guide-opt" data-guess="${o.key}">${esc(o.label)}</button>`).join("")}</div>`
+          : `<div class="guide-opts answered">${opts.map(o => `<div class="guide-res${o.key === best.key ? " best" : ""}${o.key === guide.guess ? " picked" : ""}">
+                <span class="guide-res-rate">${pct(o.rate)}</span><span>${esc(o.label)}${o.key === guide.guess ? " <em>(your guess)</em>" : ""}</span></div>`).join("")}</div>
+            <p class="guide-a">${guide.guess === best.key ? "Right." : "Not quite."} Having already worked together matters most, and huge teams
+              almost never reunite. BigCLAM points the other way: its average score is ${d3.format(".2f")(by[3])} for pairs from 9+ teams
+              and ${d3.format(".2f")(by[0])} for pairs from 2–3 teams.</p>
+            <p class="guide-a">Now explore on your own: every chart is in the panel on the right.
+              <button type="button" class="link-btn guide-reset">Start over</button></p>`));
+    }
+    return `<div class="story-inner">
+      <h2>Do BigCLAM's communities predict who works together again?</h2>
+      <p class="sub">Hypothesis H3, in three steps. Window: ${win}; move the timeline to change it.</p>
+      <ol class="guide">${steps.join("")}</ol></div>`;
+  }
+
+  /** Guided steps: draw the story column and wire its buttons. */
+  function renderStory() {
+    if (!story) return;
+    const wc = windowCommunities(), top0 = story.scrollTop;
+    story.innerHTML = storyHtml(wc);
+    story.scrollTop = top0;
+    const { exEx, exMix } = examples(wc);
+    const fig = story.querySelector('[data-mini="exact"]'), fig2 = story.querySelector('[data-mini="mixed"]');
+    if (fig && exEx) miniGraph(fig, exEx, wc.teams);
+    if (fig2 && exMix) miniGraph(fig2, exMix, wc.teams);
+    const ov = story.querySelector("[data-overview]");
+    if (ov) overviewGraph(ov, wc);
+    const redraw = () => { renderStory(); story.querySelector(".guide-step:last-child")?.scrollIntoView({ behavior: "smooth", block: "nearest" }); };
+    story.querySelectorAll("[data-guide]").forEach(b => b.addEventListener("click", () => { guide.shown.add(+b.dataset.guide); redraw(); }));
+    story.querySelectorAll("[data-guess]").forEach(b => b.addEventListener("click", () => { guide.guess = b.dataset.guess; redraw(); }));
+    story.querySelector(".guide-rows")?.addEventListener("click", () => { guide.allRows = !guide.allRows; renderStory(); });
+    story.querySelector(".guide-reset")?.addEventListener("click", () => { guide.shown.clear(); guide.guess = null; guide.allRows = false; renderStory(); story.scrollTop = 0; });
+  }
+
+  /** Guided steps: the story covers the map; the map stays in the layout, invisible, so stage.js keeps sizing it. */
+  function mountStory(ctx) {
+    const box = ctx.map.svg.node().closest(".stage-map");
+    box.style.position = "relative";
+    [...box.children].forEach(c => { c.dataset.storyVis = c.style.visibility; c.style.visibility = "hidden"; });
+    story = document.createElement("div");
+    story.className = "pred-story";
+    box.appendChild(story);
+  }
+  function unmountStory() {
+    const box = story?.parentElement;
+    story?.remove();
+    story = null;
+    box && [...box.children].forEach(c => { c.style.visibility = c.dataset.storyVis ?? ""; delete c.dataset.storyVis; });
+  }
+
   const pairRow = d => `<li data-key="${d.person_a + d.person_b}" class="${d.reunion_shows > 0 ? "reunion" : ""}">
     <span class="yr">#${d.rank}</span>
     <div><strong>${esc(nameOf(d.person_a))} & ${esc(nameOf(d.person_b))}</strong>
@@ -397,14 +720,12 @@ export function predictMode() {
       <h2>Who works together again?</h2>
       <p class="sub">H3. Every pair who shared a show in ${cutoff - 10}–${cutoff - 1} gets a score from that window only.
         Did they share a show in ${cutoff}–${cutoff + 9}? A good score ranks the pairs who did near the top.</p>
+      <p class="hint">${"" /* Guided steps */}The story is on the left. Everything here is for exploring on your own.</p>
       <div class="seg score-seg" role="group" aria-label="Score">
         ${db.models.scores.map(k => `<button type="button" data-score="${k}" aria-pressed="${k === score}">${esc(SCORE_INFO[k].label)}</button>`).join("")}
       </div>
       <p class="hint">${esc(info.text)}</p>
-      <div class="seg map-seg" role="group" aria-label="Map shows">
-        <button type="button" data-map="pairs" aria-pressed="${mapView === "pairs"}">Map: top pairs</button>
-        <button type="button" data-map="communities" aria-pressed="${mapView === "communities"}">Map: communities</button>
-      </div>
+      ${"" /* Guided steps: the "Map: top pairs / communities" switch is gone (no map on this tab) */}
       <h3>How well each score ranks (AUC)</h3>
       <div class="auc-wrap"></div>
       <p class="hint">Bar: this window. Tick: all ${db.models.auc.windows.length} windows pooled. AUC is how often a pair who reunited
@@ -449,14 +770,13 @@ export function predictMode() {
       among first-time pairs, small teams still beat big ones (${pct(c(0, 0).rate)} vs ${pct(c(3, 0).rate)}).
       Pale or "few" cells have fewer than 15 pairs.`;
     panel.querySelectorAll(".seg button[data-score]").forEach(b => b.addEventListener("click", () => setScore(b.dataset.score)));
-    panel.querySelectorAll(".seg button[data-map]").forEach(b => b.addEventListener("click", () => go({ map: b.dataset.map })));
-    panel.querySelector(".show-comm")?.addEventListener("click", () => go({ map: "communities" }));
     panel.querySelectorAll(".seg button[data-method]").forEach(b => b.addEventListener("click", () => go({ method: b.dataset.method })));
     panel.querySelectorAll(".comm-legend li[data-cid]").forEach(li => {
       const cid = li.dataset.cid === "other" ? "other" : +li.dataset.cid;
       li.addEventListener("pointerenter", () => { if (mapView === "communities") focusComm(cid); });
       li.addEventListener("pointerleave", () => { if (mapView === "communities") focusComm(null); });
     });
+    renderStory();   // Guided steps: the story follows the window
     const all = [...top, ...missed];
     panel.querySelectorAll(".pair-list li[data-key]").forEach(li => {
       const d = all.find(x => x.person_a + x.person_b === li.dataset.key);
@@ -489,7 +809,7 @@ export function predictMode() {
     cutoff = T;
     rank();
     setupComm();
-    drawMap();
+    // Guided steps: no drawMap(): the map is hidden on this tab, so nothing is drawn on it
     const scrollTop = ctxRef.panel.scrollTop;
     fillPanel();
     ctxRef.panel.scrollTop = scrollTop;
@@ -506,15 +826,12 @@ export function predictMode() {
         return;
       }
       readParams(ctx.state.params);
+      mountStory(ctx);   // Guided steps
       const cut = ctx.db.meta.network.cutoffs;
       ctx.setRange([cut[0] - 10, cut[cut.length - 1] - 1]);
-      ctx.theatres.dots.attr("class", "t theatre faint").transition("mode").duration(500).attr("r", 2.5).attr("opacity", 0.3);
-      root = ctx.map.layer("overlay").append("g").attr("class", "mode-predict");
-      offZoom = ctx.map.onZoom(place);
+      // Guided steps: the map is hidden, so no map layer, theatre restyle, zoom listener or zoom-to
+      active = true;
       apply(ctx.state.year);
-      const pts = (mapView === "communities" ? comm.dots.map(d => d.theatre) : top.flatMap(d => [d.met?.theatre, d.again?.theatre]))
-        .filter(Boolean).map(t => [t.lat, t.lon]);
-      if (pts.length) ctx.map.zoomTo(pts, { pad: 80, duration: 900 });
     },
 
     onParams(ctx) {
@@ -523,12 +840,11 @@ export function predictMode() {
       apply(ctx.state.year, [score, mapView, method].join() !== before);
     },
 
-    setYear(ctx, y) { if (root) apply(y); },
+    setYear(ctx, y) { if (active) apply(y); },   // Guided steps: was `if (root)`
 
     exit() {
-      offZoom?.();
-      root?.transition().duration(250).attr("opacity", 0).remove();
-      root = null;
+      unmountStory();   // Guided steps
+      active = false;   // Guided steps: no map layer or zoom listener to remove any more
       hideTooltip();
     },
 

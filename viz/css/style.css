@@ -516,3 +516,52 @@ svg.chart .cdot.picked { stroke: var(--text-primary); stroke-width: 2.5; }
   .split-area { grid-template-columns: clamp(300px, 17vw, 400px) minmax(0, 1fr) minmax(0, 1fr) clamp(300px, 17vw, 400px); }
 }
 @media (max-width: 900px) { .stage-panel { height: auto; max-height: 70vh; } }
+
+/* Guided steps on the Predict tab (Trang): js/modes/predict.js guideBlock() */
+.guide { list-style: none; margin: 10px 0 14px; padding: 0; display: grid; gap: 10px; }
+.guide-step { border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: var(--radius);
+  padding: 8px 10px; background: var(--page); }
+.guide-q { font-weight: 600; display: flex; gap: 8px; align-items: baseline; }
+.guide-n { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%;
+  background: var(--text-primary); color: var(--page); font-size: 12px; }
+.guide-step.done .guide-n { background: var(--accent); color: var(--text-primary); }
+.guide-btn { margin-top: 8px; }
+.guide-a { margin: 6px 0 0; font-size: 14px; }
+.guide-opts { display: grid; gap: 6px; margin-top: 8px; }
+.guide-opt { text-align: left; white-space: normal; font-weight: 400; }
+.guide-res { display: grid; grid-template-columns: 3.4em 1fr; gap: 8px; align-items: baseline; font-size: 13px;
+  padding: 5px 8px; border: 1px solid var(--border); border-radius: var(--radius); }
+.guide-res-rate { font: 700 16px/1 var(--font-display); font-variant-numeric: tabular-nums; }
+.guide-res.best { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.guide-res.picked { box-shadow: inset 0 0 0 1px var(--text-primary); }
+.guide-bar { display: grid; grid-template-columns: 8.5em 1fr 2.6em; gap: 8px; align-items: center; font-size: 13px; margin-top: 4px; }
+.guide-bar-track { position: relative; height: 10px; background: var(--grid); border-radius: 5px; }
+.guide-bar-fill { position: absolute; inset: 0 auto 0 0; background: var(--text-muted); border-radius: 5px; }
+.guide-bar.sel .guide-bar-fill { background: var(--series-1); }
+.guide-bar.sel .guide-bar-label { font-weight: 600; }
+.guide-bar-chance { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--text-primary); }
+.guide-bar-val { font-variant-numeric: tabular-nums; text-align: right; }
+/* Guided steps: the story column that covers the map on Predict, its drawings and table */
+.pred-story { position: absolute; inset: 0; z-index: 1; overflow: auto; background: var(--surface-1);
+  border: 1px solid var(--border); border-radius: var(--radius); padding: 18px 22px; }
+.story-inner { max-width: 780px; margin: 0 auto; }
+.story-inner > h2 { font-size: 22px; margin: 0 0 4px; }
+.story-inner .guide-step { padding: 12px 14px; }
+.mini-figs { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 10px 0; }
+.mini { margin: 0; border: 1px solid var(--border); border-radius: var(--radius); padding: 8px; background: var(--surface-1); }
+.mini figcaption { font-size: 13px; color: var(--text-secondary); }
+.mini-graph { width: 100%; height: 200px; display: block; }
+.mini-key { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; color: var(--text-secondary); }
+.mini-key i { display: inline-block; width: 14px; height: 3px; margin-right: 4px; vertical-align: middle; border-radius: 2px; }
+.comm-table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 6px; }
+.comm-table th { text-align: left; font-weight: 600; color: var(--text-secondary); border-bottom: 1px solid var(--rule); padding: 4px 6px; }
+.comm-table td { border-bottom: 1px solid var(--grid); padding: 5px 6px; vertical-align: top; }
+.comm-table .sw { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
+.guide-take { border-left: 3px solid var(--accent); padding-left: 8px; }
+@media (max-width: 700px) { .mini-figs { grid-template-columns: 1fr; } .pred-story { padding: 12px; } }
+.overview { margin: 10px 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-1); padding: 8px; }
+.overview-graph { width: 100%; height: 360px; display: block; }
+.overview-cap { display: flex; flex-wrap: wrap; gap: 4px 14px; min-height: 2.6em; font-size: 13px; color: var(--text-secondary); padding-top: 4px; }
+.overview-cap i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+.overview-note { display: block; margin-top: 2px; color: var(--text-muted); font-size: 12px; }
+
