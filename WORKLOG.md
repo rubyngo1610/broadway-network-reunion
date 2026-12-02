@@ -908,6 +908,27 @@ The show map will show where teams worked within NYC as time passes, so each sho
 - All numbers are computed in the browser from `models.json`. The step-3 rates count shows together inside the 10-year window, so they differ a little from step 16's table, which counts shows before.
 - Checked in Chrome (light), 1950–1959: the embedded graph and hovering, the reveal, both drawings, the table (6 rows / all 50), steps 2–3, and leaving the tab (the map comes back on Shows); no errors.
 
+## 2026-12-01: Status summary (Trang)
+
+**Done since Nov 22** (details in the entries above):
+- **Chance (H1):** Shuffle careers button. Merged.
+- **Collaboration graph tab:** people and shared shows over time, click to focus, a "big bunch" line. PR #6, waiting for Ruby's review; Ruby's full-height layout already merged in.
+- **Data clean-up:** "Various Artists", "revue" and title fragments dropped on the site; parser fixed.
+- **Insight (step 18):** one connected network until the 1960s, islands from the 1980s; prolific "glue" people disappear.
+- **Predict (H3):** now a guided three-step story without a map. Not committed yet; Ruby's file, marked "Guided steps".
+- **Professor's feedback (Nov 23):** recorded.
+
+**Next:**
+- Commit and push the Predict story.
+- Ask Ruby to review PR #6 and the Predict change.
+- "Did you know?" cards.
+- The data story for the presentation and report.
+- Informal "What would you like to see?" sessions.
+
+**Later:**
+- Rerun steps 04→17 so H1/H3 drop the junk names.
+- Merge surname-only duplicate people.
+
 ## 2026-12-01: Predict tab: to do (Trang)
 
 - **Review the right panel** ("explore on your own", Ruby's charts) now that the story carries the argument: what to keep, cut or reorder.
@@ -922,6 +943,29 @@ The show map will show where teams worked within NYC as time passes, so each sho
 - **Ruby:** tell her the map is gone from her tab, and have her review the "Guided steps" changes.
 - **Optional epilogue:** weighted BigCLAM (team-size weights) recovers some signal (AUC 0.64); could be a short "what if" after step 3.
 - ~~**Hidden map still drawing**~~ Done: Predict no longer creates its map layer, zoom listener or zoom-to (`drawMap()` is no longer called); the story still follows the timeline.
+
+## 2026-12-01: Insight: the glue people, and BigCLAM finds them as a side effect (Trang)
+
+- **How glue is measured (step 18):** per 10-year window, the "big bunch" is the largest group of people all connected through chains of shared shows. Each person in it is removed alone (their teammates stay linked to each other), the big bunch is measured again, and the three biggest drops are the glue: people who are the only link between parts of the network. Table: `outputs/tables/network_fragmentation.md`.
+- **Who:**
+  - **Repeat glue:** Cole Porter (three windows, 1920s–30s), Onna White (three, 1955–1974), George Abbott, Joe Layton, Will Holt, Richard Maltby Jr., Susan Stroman, Thomas Meehan, James Lapine.
+  - **Largest single drops:** Michael Korie (−11.3 points, 2015–2024), Thomas Meehan (−11.2, 1995–2004), Susan Stroman (−10.2 / −9.4), John La Touche (−9.0, 1935–1944), Casey Nicholaw (−8.1, 2010–2019).
+- **Patterns:**
+  - **Who the glue is shifts:** from writers (Porter, Bolton, Weill, Styne) to directors and choreographers who move between teams (Onna White, Herbert Ross, Joe Layton, Stroman, Nicholaw, Trujillo).
+  - **Single bridges matter more after 1990:** top drops of 8–11 points vs 2–7 before 1980, because there are fewer connectors.
+  - **Glue doesn't need many shows:** Meehan held 1995–2004 together with 3 shows, Maltby the 1980s with 2.
+- **BigCLAM side effect:** BigCLAM puts a person in several communities when one group can't explain all their collaborations, i.e. when they worked with separate teams. So its multi-community people are the busy connectors.
+  - **Most communities in one window:** Jerome Kern and Guy Bolton (1915–24), Cole Porter (1935–44), Abe Burrows (1950–59) and George Abbott (1960–69), each in 6.
+  - **Overlap with the glue:** 51 of the 54 step-18 glue people are in 2+ BigCLAM communities in that window.
+  - **The lists differ a little:** BigCLAM counts teams someone is linked to (connectors); step 18 counts whether they are the *only* link (bridges). Sondheim, Comden and Green in the 1970s are in many communities but aren't bridges.
+  - **Same decline as the islands:** before 1980 the top people are in 4–6 communities; after 1980 at most 3–4; in 2000–2009 nobody is in 3+.
+  - 16% of people are in 2+ plain BigCLAM communities (10% weighted); most are in one.
+- **TODO (Trang): verify these names before putting any on a "Did you know?" card.** Possible data quirks:
+  - Frank Smithson's 8 shows in the 1910s.
+  - Surname-only duplicate people that split one person's links.
+  - "revue" still in the raw `models.json` (the site filters it).
+
+  Spot-check each name's shows in the data and on Wikipedia.
 
 ## 2026-12-01: Tab order (Trang)
 
