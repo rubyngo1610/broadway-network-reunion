@@ -28,7 +28,7 @@ const MODES = [
 // {play} is drawn as a small copy of the Play button.
 const HOWTO = {
   shows: "Drag the year slider or press {play} to watch each year's new musicals open. Hover a theatre to see its shows.",
-  cohort: "Pick a cohort year, then press {play} to watch its teams scatter. Click anyone on the left map to draw their career on the right, then add up to 3 collaborators to compare.",
+  cohort: "Pick a cohort year, then press {play} to watch its teams scatter. Click up to 4 people on the left map to compare their careers on the right; click someone again to remove them.",
   graph: "Each dot is a person, each line a shared show. Press {play} to watch the network change; click a person to focus on them, drag dots to rearrange, and use the switches to change years, size and colour.",
   chance: "Move the timeline to pick a 10-year window and hover the chart or map for details. Press Shuffle careers to see how many reunions pure chance would give.",
   predict: "Answer the questions on the left one at a time; the timeline sets the decade. On the right, switch scores to compare what predicts a reunion.",

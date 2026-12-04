@@ -1096,9 +1096,25 @@ Milestones from the mid-term update: Nov 3–15 BigCLAM per window, community tr
 ## To do (added 2026-12-01)
 
 - [ ] Story cards: things we found from the data, e.g. glue people
-- [ ] Add a description to each of the tab describing how users can interact with them (brief) right above the year timeline
+- [x] Add a description to each of the tab describing how users can interact with them (brief) right above the year timeline Done 2026-12-01: one line per tab above the timeline (`HOWTO` in `viz/js/main.js`, `.mode-howto`), with Play drawn as a small button.
 - [x] On laptop screen: currently headers (with tabs) expand to full horizontal width in cohort and career only. Done 2026-12-01: every tab now uses the wide layout (`.view` max-width 1760px), so the tab bar no longer changes width or wraps when switching tabs; below 1450px the tabs are tightened to stay on one row.
 - [x] Trang: findings tab: both panels should be concurrent, and the right panel (small) should add details to the “upshots” on the left. *(Predict done 2026-12-01: the details panel follows the story. Chance not yet.)*
 - [x] Remove banner to make more space - make small title on upper right/left corner instead Done 2026-12-01: the header banner is gone from `index.html`; a small playbill-style badge ("Broadway Reunions", tagline on hover) sits at the left of the tab bar (`stage.js`, `.brand-mini` in `style.css`). The maps gain the freed height automatically.
-- [ ] Cohort and career: on the bottom of the career map, a career/reunion timeline showing individual trajectory as flat lines, lines connect when the reunite and split back to their original position. Lines only appear when we add people to the collab group that we want to look at. The order of the lines should be consistent across all places.
-- [ ] Ruby: linked highlighting within a tab: clicking a point on the career trajectory map (or any map/chart in the same tab) highlights the matching point in the other maps/charts, e.g. a show dot on the career timeline lights up its theatre on the career map and its row in the panel, and the reverse.
+- [x] Cohort and career: on the bottom of the career map, a career/reunion timeline showing individual trajectory as flat lines, lines connect when the reunite and split back to their original position. Lines only appear when we add people to the collab group that we want to look at. The order of the lines should be consistent across all places. Done 2026-12-01: the "Career timeline" row under both maps and panels (`career.js`, `.split-bottom`): one lane per person in selection order, lines join while working together and split after 5+ years apart; always visible (also with one person).
+- [x] Ruby: linked highlighting within a tab: clicking a point on the career trajectory map (or any map/chart in the same tab) highlights the matching point in the other maps/charts, e.g. a show dot on the career timeline lights up its theatre on the career map and its row in the panel, and the reverse. Done 2026-12-04 (Cohort & Career, `career.js`): clicking a show dot on the career timeline, a row in the career panel or a theatre on the career map marks the same show/theatre in the other two (dark ring on the map's top layer, dark dot, shaded row scrolled into view); hover previews it; click again or click empty space to clear.
+
+## 2026-12-04: Layout and Cohort & Career updates (Ruby)
+
+- **Page layout:**
+  - **Header and footer:** the banner is replaced by a small title badge in the tab bar, and the footer by an "i" button (hover shows the data date, sources, team and the Data check link).
+  - **Tab bar:** every tab uses the wide layout, so the tab bar stays on one row.
+  - **How-to line:** each tab has a one-line description of how to use it above the timeline (`HOWTO` in `js/main.js`).
+- **Cohort & Career:**
+  - **Picking:** up to 4 people can be picked on the cohort map (click again to remove); each is ringed in their career colour. People picked there don't have to be partners of the first person; the Compare dropdown still offers only 2+-show partners.
+  - **Career timeline:** a full-width row under both maps and panels, always visible. One lane per person in selection order; lines join while people keep working together and split after 5+ years apart. No gold reunion dots in the timeline.
+  - **Linked highlighting:** a show or theatre clicked on the career map, the timeline or the panel is marked in the other two with a soft gold glow; click again or click empty space to clear.
+  - **Map key:** compact (name · main role, latest show) and sized to fit its text.
+  - **Person cards:** the Wikipedia link is gone.
+  - **Timeline range:** runs to the later of the cohort's last show and the last show of anyone on the career side.
+  - **Map size:** the maps fill the screen when scrolled to the line under the tabs, and the page stops there.
+- Details in `viz/README.md` (Views, `#cohort`).

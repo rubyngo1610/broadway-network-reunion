@@ -66,12 +66,16 @@ function partnersOf(db, personId) {
 
 /** followTimeline: never move the shared timeline (the split Cohort & Career view, where the
  *  cohort drives the year); the career is drawn up to the timeline year. intro: blank-state text. */
-export function careerMode({ followTimeline = false, intro = null } = {}) {
+export function careerMode({ followTimeline = false, intro = null, anyone = false } = {}) {
+  // anyone: people named in the URL need not be the first person's partners (Cohort & Career, where
+  // they are picked on the cohort map); the Compare dropdown still offers only partners
   let root = null, offZoom = null, ctxRef = null;
   let people = [];            // [{ id, slot, career, g, grow, done, current }] in selection order
   let year = Infinity;        // the timeline year
   let lastSelection = [];     // remembered when leaving the mode and coming back via the mode bar
-  let strip = null;           // the storyline strip at the bottom of the map (2+ people)
+  let strip = null;           // the career timeline strip under the maps (Cohort & Career)
+  let sel = null;             // clicked item, linked across map, timeline and panel: { show } or { theatre }
+  let markG = null;           // ring(s) on the map's top layer for the highlighted theatre(s)
 
   const ids = () => people.map(p => p.id);
   /** Reunions that count for the gold marks: with one person, every reunion; with two or more,
@@ -108,6 +112,7 @@ export function careerMode({ followTimeline = false, intro = null } = {}) {
 
   function place() {
     if (!root) return;
+    placeMarks();
     updateStrip();
     const xy = t => ctxRef.map.xy(t.lat, t.lon);
     people.forEach((p, i) => {
@@ -128,9 +133,10 @@ export function careerMode({ followTimeline = false, intro = null } = {}) {
     const st = g.selectAll("g.stop").data(person.career.stations, d => d.theatre.id).join("g").attr("class", "stop");
     st.append("circle").attr("class", "halo").attr("r", d => stationR(d) + 3.5);
     st.append("circle").attr("class", "station").attr("r", animate ? 0 : stationR)
-      .on("pointerenter", (ev, d) => highlight(d.theatre.id))
+      .on("pointerenter", (ev, d) => paint({ theatre: d.theatre.id }))
       .on("pointermove", (ev, d) => showTooltip(ev, tipHtml(d.theatre)))
-      .on("pointerleave", () => { highlight(null); hideTooltip(); });
+      .on("pointerleave", () => { paint(sel); hideTooltip(); })
+      .on("click", (ev, d) => { ev.stopPropagation(); toggle({ theatre: d.theatre.id }); });
 
     person.grow = animate ? 0 : 1;
     if (animate) {
@@ -214,7 +220,7 @@ export function careerMode({ followTimeline = false, intro = null } = {}) {
     // every show of the people selected (one entry per show, listing who was on it)
     const byShow = new Map();
     people.forEach((p, i) => p.career.shows.forEach(sh => {
-      if (!byShow.has(sh.show)) byShow.set(sh.show, { year: sh.year, title: sh.showObj?.title ?? sh.show, who: [] });
+      if (!byShow.has(sh.show)) byShow.set(sh.show, { show: sh.show, year: sh.year, title: sh.showObj?.title ?? sh.show, who: [] });
       const m = byShow.get(sh.show);
       if (!m.who.includes(i)) m.who.push(i);
     }));
@@ -263,7 +269,7 @@ export function careerMode({ followTimeline = false, intro = null } = {}) {
     };
     const clipId = `strip-clip-${++stripClip}`;
     box.innerHTML = `<div class="strip-head"><h3>Career timeline</h3>
-      <span class="strip-note"><span class="strip-dot"></span>a show${n > 1 ? " · joined lines = working together" : ""}</span></div>`;
+      <span class="strip-note"><span class="strip-dot"></span>a show${n > 1 ? ", joined lines = working together" : ""}</span></div>`;
     const svg = d3.select(box).append("svg").attr("viewBox", `0 0 ${W} ${H}`).attr("width", W).attr("height", H)
       .attr("role", "img").attr("aria-label", "Timeline of the selected careers and the years they worked together");
     svg.append("defs").append("clipPath").attr("id", clipId).append("rect")
@@ -284,13 +290,18 @@ export function careerMode({ followTimeline = false, intro = null } = {}) {
       g.append("path").attr("class", "story").attr("d", d).attr("clip-path", `url(#${clipId})`);
     });
     const cursor = svg.append("line").attr("class", "cursor").attr("y1", 2).attr("y2", H - STRIP_AXIS + 2);
+    svg.append("g").attr("class", "strip-glow");   // linked highlight glow, under the dots
     const dots = svg.append("g").selectAll("circle").data(allShows).join("circle")
       .attr("class", "meet").attr("r", 3)
       .attr("cx", d => x(d.year))
       .attr("cy", d => d.who.length > 1 ? centre(groupOf(d.who[0], d.year)) : yAt(d.who[0], d.year))
       .on("pointermove", (ev, d) => showTooltip(ev, `<div class="t-title">${d.year} · <em>${esc(d.title)}</em></div>
         <div>${d.who.map(i => `<span class="swatch s${people[i].slot}"></span>${esc(shortName(people[i].id))}`).join(" ")}</div>`))
-      .on("pointerleave", hideTooltip);
+      .on("pointerenter", (ev, d) => paint({ show: d.show }))
+      .on("pointerleave", () => { hideTooltip(); paint(sel); })
+      .on("click", (ev, d) => { ev.stopPropagation(); toggle({ show: d.show }); });
+    svg.on("click", clearSel);   // empty space clears the selection
+    paint(sel);
 
     return {
       key,
@@ -303,11 +314,76 @@ export function careerMode({ followTimeline = false, intro = null } = {}) {
     };
   }
 
-  function highlight(theatreId) {
-    root?.selectAll("g.stop").classed("active", d => d.theatre.id === theatreId);
-    ctxRef.panel.querySelectorAll(".career-list li").forEach(li =>
-      li.classList.toggle("active", theatreId != null && li.dataset.theatre === theatreId));
+  // --- linked highlighting: a show or a theatre, marked on the career map (its theatre), the
+  // career timeline (its show dots) and the panel (its rows). Hover previews; click keeps it until
+  // clicked again or empty space is clicked.
+  /** The theatres and shows a target stands for: a show and its theatre, or a theatre and every
+   *  show the people selected had there. */
+  /** A soft radial glow (gold, fading out) defined once per svg; returns its fill url. */
+  let glowSeq = 0;
+  function glowFill(svgSel) {
+    let id = svgSel.attr("data-glow");
+    if (!id) {
+      id = `career-glow-${++glowSeq}`;
+      svgSel.attr("data-glow", id);
+      const g = svgSel.append("defs").append("radialGradient").attr("id", id);
+      g.append("stop").attr("offset", "0%").attr("class", "glow-stop").attr("stop-opacity", 1);
+      g.append("stop").attr("offset", "50%").attr("class", "glow-stop").attr("stop-opacity", 0.55);
+      g.append("stop").attr("offset", "100%").attr("class", "glow-stop").attr("stop-opacity", 0);
+    }
+    return `url(#${id})`;
   }
+
+  function matches(target) {
+    if (!target) return null;
+    const all = people.flatMap(p => p.career.shows);
+    if (target.show) {
+      const t = all.find(x => x.show === target.show)?.theatre;
+      return { shows: new Set([target.show]), theatres: new Set(t ? [t.id] : []) };
+    }
+    return { theatres: new Set([target.theatre]), shows: new Set(all.filter(x => x.theatre?.id === target.theatre).map(x => x.show)) };
+  }
+
+  function paint(target) {
+    if (!ctxRef) return;
+    const m = matches(target);
+    root?.selectAll("g.stop").classed("active", d => !!m && m.theatres.has(d.theatre.id));
+    // one soft glow per theatre, under the lines and stations (so nothing gets a second outline)
+    const ts = m ? [...m.theatres].map(id => ctxRef.db.theatres.find(t => t.id === id)).filter(Boolean) : [];
+    if (markG) markG.selectAll("circle").data(ts, t => t.id).join("circle").attr("class", "career-glow").attr("r", 30)
+      .attr("fill", glowFill(ctxRef.map.svg));
+    placeMarks();
+    ctxRef.panel.querySelectorAll(".career-list li").forEach(li => li.classList.toggle("active", !!m && m.shows.has(li.dataset.show)));
+    if (ctxRef.bottom) {
+      const dots = d3.select(ctxRef.bottom).selectAll("circle.meet").classed("active", d => !!m && m.shows.has(d.show));
+      const svg = d3.select(ctxRef.bottom).select("svg");
+      const lit = dots.filter(d => !!m && m.shows.has(d.show)).nodes().map(n => ({ x: +n.getAttribute("cx"), y: +n.getAttribute("cy") }));
+      if (!svg.empty()) svg.select("g.strip-glow").selectAll("circle").data(lit).join("circle").attr("class", "career-glow")
+        .attr("r", 11).attr("cx", d => d.x).attr("cy", d => d.y).attr("fill", glowFill(svg));
+    }
+  }
+
+  /** Centre each glow on the station as drawn: each person's line is shifted by offset(i), so use
+   *  the mean shift of the people with a station at that theatre. */
+  function placeMarks() {
+    markG?.selectAll("circle").each(function (t) {
+      const shifts = people.map((p, i) => p.career.stations.some(st => st.theatre.id === t.id) ? offset(i) : null).filter(Boolean);
+      const dx = d3.mean(shifts, d => d[0]) ?? 0, dy = d3.mean(shifts, d => d[1]) ?? 0;
+      const [x, y] = ctxRef.map.xy(t.lat, t.lon);
+      d3.select(this).attr("cx", x + dx).attr("cy", y + dy);
+    });
+  }
+
+  const sameTarget = (a, b) => !!a && !!b && a.show === b.show && a.theatre === b.theatre;
+  function toggle(target) {
+    sel = sameTarget(sel, target) ? null : target;
+    paint(sel);
+    if (!sel) return;
+    // bring the first matching row into view (scrolling only the panel)
+    const panel = ctxRef.panel, li = panel.querySelector(".career-list li.active");
+    if (li) panel.scrollTo({ top: li.offsetTop - panel.clientHeight / 3, behavior: "smooth" });
+  }
+  function clearSel() { if (sel) { sel = null; paint(null); } }
 
   function tipHtml(t) {
     const rows = people.flatMap(p => p.career.shows.filter(s => s.theatre?.id === t.id)
@@ -386,7 +462,7 @@ export function careerMode({ followTimeline = false, intro = null } = {}) {
       <ol class="career-list">
         ${rows.map(list => {
           const { s } = list[0];
-          return `<li data-theatre="${s.theatre?.id ?? ""}" data-year="${s.year}" class="${list.some(d => reunions(d.s).length) ? "reunion" : ""} ${s.theatre ? "" : "no-venue"}">
+          return `<li data-show="${s.show}" data-theatre="${s.theatre?.id ?? ""}" data-year="${s.year}" class="${list.some(d => reunions(d.s).length) ? "reunion" : ""} ${s.theatre ? "" : "no-venue"}">
             <span class="yr">${s.year}</span>
             <div><strong>${esc(s.showObj?.title ?? s.show)}</strong>${multi ? "" : ` <span class="roles">${esc(roleText(s.roles))}</span>`}
               <div class="where">${s.theatre ? esc(s.theatre.name) : "theatre unknown"}</div>
@@ -404,9 +480,11 @@ export function careerMode({ followTimeline = false, intro = null } = {}) {
       if (ev.target.value) location.hash = hrefFor([...ids(), ev.target.value]);
     });
     panel.querySelectorAll(".career-list li").forEach(li => {
-      li.addEventListener("pointerenter", () => li.dataset.theatre && highlight(li.dataset.theatre));
-      li.addEventListener("pointerleave", () => highlight(null));
+      li.addEventListener("pointerenter", () => paint({ show: li.dataset.show }));
+      li.addEventListener("pointerleave", () => paint(sel));
+      li.addEventListener("click", ev => { if (!ev.target.closest("a, select")) toggle({ show: li.dataset.show }); });
     });
+    paint(sel);
   }
 
   /** Blank state: search everyone with credits, plus a few prolific people to start from. */
@@ -417,7 +495,7 @@ export function careerMode({ followTimeline = false, intro = null } = {}) {
     panel.innerHTML = `
       <h2>Career paths</h2>
       <p class="sub">${intro ?? "Choose a person to draw their career from theatre to theatre."} Then compare it with
-        up to ${MAX_PEOPLE - 1} people they worked with again (${PARTNER_MIN}+ shows together).</p>
+        up to ${MAX_PEOPLE - 1} people they worked with again.</p>
       <label class="picker"><span>Person</span>
         <input type="search" list="career-people" placeholder="Type a name…" autocomplete="off">
       </label>
@@ -459,6 +537,7 @@ export function careerMode({ followTimeline = false, intro = null } = {}) {
    *  add new ones in free slots with a drawing animation, fade out the rest. */
   function select(ctx, wanted, { keepYear = false } = {}) {
     const before = people;
+    sel = null;
     const keep = before.filter(p => wanted.includes(p.id));
     for (const p of before) if (!keep.includes(p)) p.g.transition().duration(250).attr("opacity", 0).remove();
     const added = [];
@@ -493,7 +572,7 @@ export function careerMode({ followTimeline = false, intro = null } = {}) {
     const [anchor, ...rest] = [...new Set(raw)];
     if (!anchor) return [];
     const partners = partnersOf(ctx.db, anchor);
-    return [anchor, ...rest.filter(id => partners.has(id))].slice(0, MAX_PEOPLE);
+    return [anchor, ...rest.filter(id => anyone || partners.has(id))].slice(0, MAX_PEOPLE);
   }
 
   return {
@@ -505,6 +584,8 @@ export function careerMode({ followTimeline = false, intro = null } = {}) {
         .transition("mode").duration(500).attr("r", 3).attr("opacity", 0.35);
       root = ctx.map.layer("overlay").append("g").attr("class", "mode-career");
       offZoom = ctx.map.onZoom(place);
+      ctx.map.svg.on("click.careerSel", clearSel);   // empty map space clears the linked selection
+      markG = ctx.map.layer("theatres").append("g").attr("class", "career-marks");   // glow under the career lines
       people = [];
       const wanted = wantedFromUrl(ctx);
       // whole careers unless the link names a year
@@ -527,6 +608,9 @@ export function careerMode({ followTimeline = false, intro = null } = {}) {
 
     exit() {
       offZoom?.();
+      ctxRef?.map.svg.on("click.careerSel", null);
+      markG?.remove(); markG = null;
+      sel = null;
       ctxRef?.map.svg.node().closest(".map-wrap")?.querySelector(".career-key")?.remove();
       if (ctxRef?.bottom) ctxRef.bottom.innerHTML = "";
       strip = null;
@@ -536,6 +620,9 @@ export function careerMode({ followTimeline = false, intro = null } = {}) {
     },
 
     params: () => ({ p: ids().join(",") }),
+    /** id -> colour slot of each person shown. */
+    slots: () => new Map(people.map(p => [p.id, p.slot])),
+    maxPeople: MAX_PEOPLE,
     tip: t => tipHtml(t),
   };
 }

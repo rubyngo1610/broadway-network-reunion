@@ -7,10 +7,8 @@
 // keep their place, newcomers appear next to a collaborator who is already there.
 //
 // Encodings (what decides the sizes):
-//   node area   "shows" (default): the person's shows in the window, so big = prolific.
-//               "lines": the person's distinct collaborators in the window. A 15-person team gives
-//               everyone 14 lines from one show, so this mostly measures team size.
-//               radius = 2.5 + 2.2 * sqrt(shows)  or  2.5 + 2.2 * sqrt(lines / 2)
+//   node area   the person's shows in the window, so big = prolific: radius = 2.5 + 2.2 * sqrt(shows).
+//               (A "collaborators" option was dropped on 2026-12-04: it mostly measured team size.)
 //   line width  shows the pair did together inside the window: 0.9 px for one, +1.4 px per extra
 //               show (+0.8 px if gold).
 //   line colour gold when the pair had done 2+ shows together by year Y (also counting shows
@@ -52,7 +50,7 @@ export function graphMode() {
   let lay = null, lastSelKey = "";                   // focus view: anchors, ring, target spots
   let home = null, tween = null, resizeObs = null;                     // positions before the focus view; the running glide
   let data = null;                                   // built once from db
-  let span = "window", sizeBy = "shows", colourBy = "none", selected = null;
+  let span = "window", colourBy = "none", selected = null;
   const nodeById = new Map();                        // persistent nodes: positions survive between years
 
   // --- data (once) ---------------------------------------------------------------------------
@@ -175,7 +173,7 @@ export function graphMode() {
       }
       n.shows = g.showsIn.get(id);
       n.lines = g.lines.get(id) || 0;
-      n.r = 2.5 + 2.2 * Math.sqrt(sizeBy === "shows" ? n.shows : n.lines / 2);
+      n.r = 2.5 + 2.2 * Math.sqrt(n.shows);   // dot area = shows in the window
       n.isNew = data.debut.get(id) === year;
       return n;
     });
@@ -358,8 +356,6 @@ export function graphMode() {
   function panel(g, nodes, T) {
     const year = ctxRef.state.year;
     const el = ctxRef.panel;
-    const repeat = g.links.filter(l => l.byNow >= 2).length;
-    const debuts = nodes.filter(d => d.isNew).length;
     let detail = "";
     if (selected?.pair) {
       const [a, b] = selected.pair;
@@ -383,9 +379,13 @@ export function graphMode() {
     }
     el.innerHTML = `
       <h2>Who worked with whom, ${span === "all" ? `up to ${year}` : `${g.lo}–${year}`}</h2>
-      <p class="hint">Prototype. Each dot is a person, each line a show they shared. ${nodes.length} people,
-        ${g.links.length} pairs, ${g.nShows} shows; ${repeat} pairs (${d3.format(".0%")(repeat / Math.max(1, g.links.length))})
-        are repeat collaborators (gold). ${debuts} debut${debuts === 1 ? "" : "s"} in ${year} (dashed rings).</p>
+      <div class="legend g-legend">
+        <span><i class="g-key-dot"></i>a person (bigger = more shows in these years)</span>
+        <span><i class="g-key"></i>shared a show (thicker = more shows together)</span>
+        <span><i class="g-key repeat"></i>2+ shows together by ${year}</span>
+        <span><i class="g-key-ring"></i>first Broadway credit in ${year}</span>
+        <span><b class="g-key-name">Name</b>the 8 people with the most shows</span>
+      </div>
       <div class="g-bunch" style="margin:10px 0 4px">
         <p style="margin:0 0 4px"><strong>${d3.format(".0%")(giantShare([...g.showsIn.keys()], g.links.map(l => [l.a, l.b])))}</strong>
           of these people are in one big bunch: connected to each other through some chain of collaborators.</p>
@@ -395,23 +395,15 @@ export function graphMode() {
       </div>
       <div class="g-controls" style="display:grid;grid-template-columns:max-content max-content;align-items:center;gap:8px 12px;margin:10px 0">
         <span>Years</span>${seg("span", span, [["window", "last 10 years"], ["all", "everything so far"]])}
-        <span>Dot size</span>${seg("size", sizeBy, [["shows", "shows"], ["lines", "collaborators"]])}
         ${data.cutoffs.length ? `<span>Colour</span>${seg("colour", colourBy, [["none", "none"], ["comm", "BigCLAM community"]])}` : ""}
       </div>
-      <div class="legend">
-        <span><i class="g-key"></i>shared a show (thicker = more shows in these years)</span>
-        <span><i class="g-key repeat"></i>2+ shows together by ${year}</span>
-        <span><i class="g-key-ring"></i>first Broadway credit in ${year}</span>
-      </div>
-      <p class="hint">${sizeBy === "shows" ? "Dot size: shows in these years (big = prolific)."
-        : "Dot size: distinct collaborators in these years. One big team gives everyone on it many lines, so this mostly measures team size."}
-        ${colourBy === "comm" && T ? ` Colours: BigCLAM communities for ${T - 10}–${T - 1}, the nearest model window. Each colour is mostly one show's team.` : ""}</p>
+      ${colourBy === "comm" && T ? `<p class="hint">Colours: BigCLAM communities for ${T - 10}–${T - 1}, the nearest model window. Each colour is mostly one show's team.</p>` : ""}
       ${detail || `<p class="hint">Hover for names. Click a line to see how two people ended up working together, or a person for their
-        career. Drag to rearrange, scroll to zoom. Labels mark the 8 people with the most shows.</p>`}`;
+        career. Drag to rearrange, scroll to zoom.</p>`}`;
     drawBunch(el.querySelector(".g-bunch-chart"), year);
     el.querySelectorAll(".seg[data-ctl] button").forEach(b => b.addEventListener("click", () => {
       const v = b.dataset.v, ctl = b.parentElement.dataset.ctl;
-      if (ctl === "span") span = v; else if (ctl === "size") sizeBy = v; else colourBy = v;
+      if (ctl === "span") span = v; else colourBy = v;
       ctxRef.setYear(year);
     }));
     el.querySelector(".g-clear")?.addEventListener("click", () => select(null));
@@ -422,7 +414,6 @@ export function graphMode() {
   function readParams(ctx) {
     const p = ctx.state.params;
     span = p.get("span") === "all" ? "all" : "window";
-    sizeBy = p.get("size") === "lines" ? "lines" : "shows";
     colourBy = p.get("colour") === "comm" ? "comm" : "none";
     const pair = p.get("pair")?.split(",").filter(id => data.careerOf.has(id));
     const person = p.get("person");
@@ -430,7 +421,7 @@ export function graphMode() {
   }
 
   return {
-    id: "graph", label: "Collaboration graph", caption: "who worked with whom · no map", usesYear: true,
+    id: "graph", label: "Collaboration graph", caption: "who worked with whom", usesYear: true,
 
     enter(ctx) {
       ctxRef = ctx;
@@ -444,7 +435,6 @@ export function graphMode() {
     params() {
       const p = {};
       if (span !== "window") p.span = span;
-      if (sizeBy !== "shows") p.size = sizeBy;
       if (colourBy !== "none") p.colour = colourBy;
       if (selected?.pair) p.pair = selected.pair.join(",");
       else if (selected?.person) p.person = selected.person;

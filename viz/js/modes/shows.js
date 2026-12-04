@@ -14,13 +14,14 @@ export function showsMode() {
   }
 
   function update(ctx, year, duration = 350) {
-    const { db, theatres: { dots }, panel } = ctx;
+    const { db, theatres: { dots, hits }, panel } = ctx;
     const lit = t => opensIn(db, t, year).length > 0;
     dots.attr("class", t => (lit(t) ? "t theatre" : db.standing(t, year) ? "t theatre gone" : "t theatre faint"));
     dots.filter(lit).raise();
     dots.transition("mode").duration(duration)
       .attr("r", t => (lit(t) ? 6 : 3.5))
-      .attr("opacity", t => (lit(t) || db.standing(t, year) ? 1 : 0.35));
+      .attr("opacity", t => (lit(t) || db.standing(t, year) ? 1 : 0));   // theatres not standing that year are hidden
+    hits.style("pointer-events", t => (lit(t) || db.standing(t, year) ? null : "none"));   // and give no tooltip
 
     const opening = db.shows.filter(s => s.year === year);
     panel.querySelector(".list-title").textContent =
@@ -43,12 +44,9 @@ export function showsMode() {
       ctxRef = ctx;
       ctx.panel.innerHTML = `
         <h2>Broadway on the map</h2>
-        <p class="sub">Where each year's new musicals opened. Move the timeline or press play.
-          Theatres with no recorded opening date count from their first show in our data.</p>
         <div class="legend">
-          <span><span class="key on"></span>a show opened here</span>
-          <span><span class="key standing"></span>standing</span>
-          <span><span class="key gone"></span>not built yet or demolished</span>
+          <span><span class="key on"></span>new musical opened here</span>
+          <span><span class="key standing"></span>theatre</span>
         </div>
         <h3 class="list-title"></h3>
         <ul class="show-list"></ul>`;
@@ -59,8 +57,9 @@ export function showsMode() {
 
     setYear(ctx, year) { update(ctx, year); },
 
-    exit() {
+    exit(ctx) {
       offZoom?.();
+      ctx?.theatres.hits.style("pointer-events", null);
       labelG?.transition().duration(250).attr("opacity", 0).remove();
       labelG = null;
     },

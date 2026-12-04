@@ -247,7 +247,10 @@ svg.chart .stop .halo { fill: none; stroke: var(--accent); stroke-width: 2.5; op
 svg.chart .stop.reunion .halo { opacity: 1; }
 svg.chart .stop.current .station { fill: var(--pc); stroke: var(--surface-1); stroke-width: 2; }
 svg.chart .stop.future { opacity: 0.3; }
-svg.chart .stop.active .station { stroke-width: 5; }
+/* linked highlight: a soft gold glow under the theatre / show dot */
+.career-glow { pointer-events: none; }
+svg.chart .stop.active .station { filter: drop-shadow(0 0 4px var(--accent)) drop-shadow(0 0 8px var(--accent)); }
+.glow-stop { stop-color: var(--accent); }
 .swatch { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--pc); margin-right: 5px; vertical-align: 0; }
 .legend .key.station { background: var(--surface-1); border: 2.5px solid var(--text-secondary); }
 .legend .key.current { background: var(--text-secondary); }
@@ -395,8 +398,12 @@ svg.chart .cohort-pen text { font-size: 10px; letter-spacing: 0.08em; text-trans
 .split-bottom .strip-name { fill: var(--text-primary); font-size: 12px; font-weight: 600; }
 .split-bottom .story { fill: none; stroke: var(--pc); stroke-width: 2.5; stroke-dasharray: var(--dash); stroke-linecap: round; stroke-linejoin: round; }
 .split-bottom .story.faint { opacity: 0.22; }
-.split-bottom .meet { fill: var(--surface-1); stroke: var(--text-secondary); stroke-width: 1.5; cursor: default; }
+.split-bottom .meet { fill: var(--surface-1); stroke: var(--text-secondary); stroke-width: 1.5; cursor: pointer; }
 .split-bottom .meet.future { opacity: 0.3; }
+/* linked highlighting (career map, timeline, panel): the clicked or hovered show / theatre */
+.split-bottom .meet.active { stroke: var(--text-primary); stroke-width: 2; opacity: 1; }
+svg.chart .stop .station { cursor: pointer; }
+.career-list li[data-show] { cursor: pointer; }
 .split-bottom .cursor { stroke: var(--text-primary); stroke-width: 1; stroke-dasharray: 3 2; opacity: 0.55; }
 .split-bottom .axis text { fill: var(--text-muted); font-size: 10px; }
 .split-bottom .axis path, .split-bottom .axis line { stroke: var(--border); }
@@ -474,7 +481,15 @@ svg.chart .heat-val.on-dark { fill: var(--heat-ink-strong); }
 :root[data-theme="dark"] { --heat-ink-strong: #1c1913; }
 
 /* cohort: the person opened from the map, when coming back from their career */
-svg.chart .cdot.picked { stroke: var(--text-primary); stroke-width: 2.5; }
+svg.chart .cdot.picked { stroke: var(--pc); stroke-width: 3; opacity: 1; filter: drop-shadow(0 0 2px var(--surface-1)); }   /* ringed in their career colour */
+.picked-person + .picked-person { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--grid); }
+.picked-head .chip-line { margin-right: 4px; vertical-align: 1px; }
+.picked-head .chip-line line { stroke: var(--pc); stroke-width: 2.5; stroke-dasharray: var(--dash); stroke-linecap: round; }
+.picked-person .picked-head { flex-wrap: nowrap; align-items: flex-start; }
+.picked-person .picked-head > span { flex: 1; min-width: 0; }
+.picked-head .unpick { flex: none; font-size: 16px; line-height: 1; color: var(--text-muted); text-decoration: none; }
+.picked-box .hint.flash { animation: flash-hint 1s ease-out; }
+@keyframes flash-hint { 0%, 30% { color: var(--text-primary); background: color-mix(in srgb, var(--accent) 25%, transparent); } 100% { background: transparent; } }
 .picked-box { margin: 10px 0; padding: 8px 10px; border: 1px solid var(--border); border-left: 3px solid var(--text-primary); border-radius: var(--radius); background: var(--surface-1); }
 .picked-head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 14px; }
 .picked-box .event-list { margin: 6px 0 0; }
@@ -520,6 +535,9 @@ svg.chart .cdot.picked { stroke: var(--text-primary); stroke-width: 2.5; }
 .g-controls { display: grid; grid-template-columns: max-content max-content; align-items: center; gap: 8px 12px;
   margin: 10px 0; font-size: 13px; color: var(--text-secondary); }
 .g-controls .seg { justify-self: start; }
+.g-legend { margin: 6px 0 10px; }
+.g-key-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--text-secondary); margin-right: 6px; vertical-align: -1px; }
+.g-key-name { font-weight: 400; font-size: 11px; color: var(--text-primary); margin-right: 6px; padding: 0 3px; border-radius: 2px; background: var(--surface-1); box-shadow: 0 0 0 1px var(--border); }
 .g-key { display: inline-block; width: 18px; border-top: 2px solid var(--text-muted); vertical-align: middle; margin-right: 6px; }
 .g-key.repeat { border-top: 3px solid var(--accent); }
 .g-key-ring { display: inline-block; width: 9px; height: 9px; border-radius: 50%; border: 1.5px dashed var(--text-primary);

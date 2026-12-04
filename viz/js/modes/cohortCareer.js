@@ -21,19 +21,32 @@ export function cohortCareerMode() {
   const cohort = cohortMode({ onPick: id => openCareer(id), endAtLeast: careerEnd });
   const career = careerMode({
     followTimeline: true,
-    intro: "Click someone on the cohort map to draw their career here, or search for anyone.",
+    anyone: true,
+    intro: "Click up to 4 people on the cohort map to draw their careers here, or search for anyone.",
   });
 
-  /** Put a person on the career side. Goes through the URL so Back and shared links work. */
+  /** A click on the cohort map: add that person to the career side (up to the career's limit), or
+   *  remove them if they are already there; null clears it. Goes through the URL so Back and shared
+   *  links work. */
   function openCareer(id) {
     const { from } = cohort.params();
-    location.hash = `#cohort?from=${from}&p=${id}&year=${L.state.year}`;
+    let list = career.params().p.split(",").filter(Boolean);
+    if (id == null) list = [];
+    else if (list.includes(id)) list = list.filter(x => x !== id);
+    else if (list.length < career.maxPeople) list.push(id);
+    else return flashFull();
+    location.hash = `#cohort?from=${from}&p=${list.join(",")}&year=${L.state.year}`;   // an empty p= means nobody (no p = the last selection)
+  }
+  /** Already full: make the "up to 4" hint blink. */
+  function flashFull() {
+    const hint = L.panel.querySelector(".picked-box .hint");
+    if (!hint) return;
+    hint.classList.remove("flash"); void hint.offsetWidth; hint.classList.add("flash");
   }
 
-  /** Keep the ring on the cohort map on the career's first person (if they are in this cohort). */
+  /** Ring everyone on the career side on the cohort map, in their career colours. */
   function syncPicked() {
-    const anchor = career.params().p.split(",")[0] || null;
-    if (anchor !== cohort.picked) cohort.setPicked(anchor);
+    cohort.setPicked(career.params().p.split(",").filter(Boolean), career.slots());
   }
 
   return {

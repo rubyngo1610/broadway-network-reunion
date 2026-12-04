@@ -64,17 +64,19 @@ function buildCohort(db, from) {
 }
 
 export function cohortMode({ onPick = null, endAtLeast = null } = {}) {
+  const MAX_PICK = 4;   // as many as the career side can show
   // endAtLeast(): a later year the timeline must reach (Cohort & Career: the end of the careers shown)
   const endOf = () => Math.max(from, cohort.end, endAtLeast?.() ?? 0);
   let root = null, pen = null, labelG = null, offZoom = null, ctxRef = null;
   let cohort = null, from = null, year = null, focus = null;
   // coming back from a career: the person clicked, and the map zoom and panel scroll when we left
-  let picked = null, saved = null;
-  /** The picked person and the cohort members they shared a later show with. */
+  // picked: the people shown on the career side (in its order); pickSlots: id -> their career colour slot
+  let picked = [], pickSlots = new Map(), saved = null;
+  /** The picked people and the cohort members they shared a later show with. */
   const pickedGroup = () => {
-    if (!picked || !cohort) return null;
-    const ids = new Set([picked]);
-    for (const e of cohort.events) if (e.people.includes(picked)) e.people.forEach(id => ids.add(id));
+    if (!picked.length || !cohort) return null;
+    const ids = new Set(picked);
+    for (const e of cohort.events) if (e.people.some(id => picked.includes(id))) e.people.forEach(id => ids.add(id));
     return ids;
   };
   let seats = new Map();   // member id -> { key: theatre id or "pen", i: seat number in that theatre's sunflower }
@@ -170,8 +172,8 @@ export function cohortMode({ onPick = null, endAtLeast = null } = {}) {
     const nowReunited = new Set(cohort.events.filter(e => e.year === y && e.reunion).flatMap(e => e.reunited));
     root.selectAll("circle.cdot")
       .attr("class", m => `cdot ${slotClass(m)}${m.st.working ? " working" : ""}${m.st.faded ? " faded" : ""}${
-        (focus ? !focus(m) : group && !group.has(m.id)) ? " dim" : ""}${m.id === picked ? " picked" : ""}`);
-    root.selectAll("circle.cdot").filter(m => m.id === picked).raise();
+        (focus ? !focus(m) : group && !group.has(m.id)) ? " dim" : ""}${picked.includes(m.id) ? ` picked s${pickSlots.get(m.id) ?? 0}` : ""}`);
+    root.selectAll("circle.cdot").filter(m => picked.includes(m.id)).raise();
     root.selectAll("circle.chalo").classed("on", m => nowReunited.has(m.id));
     // labels: the starting shows in the cohort year, reunion shows afterwards
     const labels = y === from
@@ -204,21 +206,29 @@ export function cohortMode({ onPick = null, endAtLeast = null } = {}) {
     return `<ul class="cohort-legend">${rows.join("")}</ul>`;
   }
 
-  /** The person picked on the map (or after coming back from their career): who they worked with again. */
+  /** The people picked on the map (shown on the career side): who each worked with again. */
   function pickedBlock() {
-    const m = picked && cohort.members.find(x => x.id === picked);
-    if (!m) return "";
+    const ms = picked.map(id => cohort.members.find(x => x.id === id)).filter(Boolean);
+    if (!ms.length) return "";
     const nameOf = id => ctxRef.db.personById.get(id)?.name ?? id;
-    const mine = cohort.events.filter(e => e.people.includes(picked));
+    const one = m => {
+      const mine = cohort.events.filter(e => e.people.includes(m.id));
+      return `<div class="picked-person s${pickSlots.get(m.id) ?? 0}">
+        <div class="picked-head"><span><svg class="chip-line" width="18" height="6" aria-hidden="true"><line x1="1" y1="3" x2="17" y2="3"></line></svg>
+          <strong>${esc(m.person?.name ?? m.id)}</strong> · started on <em>${esc(m.team.showObj?.title)}</em></span>
+          ${onPick ? `<button type="button" class="link-btn unpick" data-id="${m.id}" aria-label="Remove ${esc(m.person?.name ?? m.id)}">×</button>`
+            : `<a href="#career?p=${m.id}">career</a>`}</div>
+        ${mine.length ? `<ol class="event-list">${mine.map(e => `<li data-year="${e.year}" class="${e.reunion ? "reunion" : ""}">
+            <span class="yr">${e.year}</span>
+            <div><strong>${esc(e.showObj?.title ?? e.show)}</strong> <span class="roles">${e.reunited.includes(m.id) ? "reunion" : e.still.includes(m.id) ? "still together" : "new pairing"}</span>
+              <div class="where">with ${e.people.filter(id => id !== m.id).map(id => esc(nameOf(id))).join(", ")}</div></div></li>`).join("")}</ol>`
+          : `<p class="hint">Never on a later show with another member of this cohort.</p>`}
+      </div>`;
+    };
     return `<div class="picked-box">
-      <div class="picked-head"><span><strong>${esc(m.person?.name ?? m.id)}</strong> · started on <em>${esc(m.team.showObj?.title)}</em></span>
-        <span>${onPick ? "" : `<a href="#career?p=${m.id}">career</a> · `}<button type="button" class="link-btn clear">clear</button></span></div>
-      ${mine.length ? `<ol class="event-list">${mine.map(e => `<li data-year="${e.year}" class="${e.reunion ? "reunion" : ""}">
-          <span class="yr">${e.year}</span>
-          <div><strong>${esc(e.showObj?.title ?? e.show)}</strong> <span class="roles">${e.reunited.includes(picked) ? "reunion" : e.still.includes(picked) ? "still together" : "new pairing"}</span>
-            <div class="where">with ${e.people.filter(id => id !== picked).map(id => esc(nameOf(id))).join(", ")}</div></div></li>`).join("")}</ol>`
-        : `<p class="hint">Never on a later show with another member of this cohort.</p>`}
-      <p class="hint">On the map: ${esc(m.person?.name ?? "this person")} (ringed) and the cohort members they worked with again; the rest are dimmed.</p>
+      ${ms.map(one).join("")}
+      <p class="hint">On the map: the people picked (ringed in their career colour) and the cohort members they worked with again; the rest are dimmed.
+        ${onPick ? `Click up to ${MAX_PICK} people; click again to remove. <button type="button" class="link-btn clear">clear all</button>` : ""}</p>
     </div>`;
   }
 
@@ -256,7 +266,7 @@ export function cohortMode({ onPick = null, endAtLeast = null } = {}) {
       ${legendRows()}
       <h3 class="list-title">Working together again (${nRe} reunion${nRe === 1 ? "" : "s"})</h3>
       <ol class="event-list">
-        ${cohort.events.map(e => `<li data-year="${e.year}" class="${e.reunion ? "reunion" : ""}${picked && e.people.includes(picked) ? " picked" : ""}">
+        ${cohort.events.map(e => `<li data-year="${e.year}" class="${e.reunion ? "reunion" : ""}${e.people.some(id => picked.includes(id)) ? " picked" : ""}">
           <span class="yr">${e.year}</span>
           <div><strong>${esc(e.showObj?.title ?? e.show)}</strong> <span class="roles">${e.kind}</span>
             <div class="where">${e.people.map(id => `${e.reunited.includes(id) ? "<b>" : ""}${esc(nameOf(id))}${e.reunited.includes(id) ? "</b>" : ""}`).join(", ")}</div>
@@ -267,7 +277,8 @@ export function cohortMode({ onPick = null, endAtLeast = null } = {}) {
     panel.querySelectorAll("button.step").forEach(b => b.addEventListener("click", () => goFrom(from + +b.dataset.step)));
     panel.querySelector("input.from").addEventListener("change", ev => { if (+ev.target.value) goFrom(+ev.target.value); });
     panel.querySelectorAll(".event-list li[data-year]").forEach(li => li.addEventListener("click", () => ctxRef.setYear(+li.dataset.year)));
-    panel.querySelector(".picked-box .clear")?.addEventListener("click", () => { picked = null; fillPanel(); update(year, false); });
+    panel.querySelector(".picked-box .clear")?.addEventListener("click", () => onPick ? onPick(null) : (picked = [], fillPanel(), update(year, false)));
+    panel.querySelectorAll(".picked-box .unpick").forEach(b => b.addEventListener("click", () => onPick(b.dataset.id)));
     panel.querySelectorAll(".picked-box li[data-year]").forEach(li => li.addEventListener("click", () => ctxRef.setYear(+li.dataset.year)));
     panel.querySelectorAll(".cohort-legend li").forEach(li => {
       const key = li.dataset.key;
@@ -297,13 +308,8 @@ export function cohortMode({ onPick = null, endAtLeast = null } = {}) {
   /** Click on a dot: ring that person and their later partners, then show their career
    *  (next to the cohort with onPick, else in the Career tab). */
   function pick(id) {
-    picked = id;
-    if (!onPick) { location.hash = `#career?p=${id}`; return; }
-    const scroll = ctxRef.panel.scrollTop;
-    fillPanel();
-    ctxRef.panel.scrollTop = scroll;
-    update(year, false);
-    onPick(id);
+    if (!onPick) { picked = [id]; location.hash = `#career?p=${id}`; return; }
+    onPick(id);   // the split view adds or removes them on the career side, then calls setPicked
   }
 
   function build(ctx, { yearFromUrl, restore = false } = {}) {
@@ -342,7 +348,7 @@ export function cohortMode({ onPick = null, endAtLeast = null } = {}) {
       const lastFrom = from;
       from = +p.get("from") || from || ctx.state.year || DEFAULT_FROM;
       const returning = saved && from === saved.from && from === lastFrom;
-      if (!returning) picked = null;
+      if (!returning) picked = [];
       ctx.theatres.dots.attr("class", "t theatre faint").transition("mode").duration(500).attr("r", 3).attr("opacity", 0.3);
       pen = ctx.map.layer("overlay").append("g").attr("class", "cohort-pen");
       pen.append("text").text("theatre unknown");
@@ -355,7 +361,7 @@ export function cohortMode({ onPick = null, endAtLeast = null } = {}) {
     onParams(ctx) {
       const p = ctx.state.params;
       const nextFrom = +p.get("from") || from;
-      if (nextFrom !== from) { from = nextFrom; picked = null; build(ctx, { yearFromUrl: +p.get("year") }); return; }
+      if (nextFrom !== from) { from = nextFrom; build(ctx, { yearFromUrl: +p.get("year") }); return; }
       update(ctx.state.year, false);
     },
 
@@ -372,11 +378,20 @@ export function cohortMode({ onPick = null, endAtLeast = null } = {}) {
     },
 
     params: () => ({ from }),
-    /** The picked person (the split view keeps it in sync with the career side). */
+    /** The picked people (the split view keeps them in sync with the career side). */
     get picked() { return picked; },
     /** Re-set the timeline range (after the careers shown changed, see endAtLeast). */
     refreshRange() { if (cohort && ctxRef) ctxRef.setRange([from, endOf()]); },
-    setPicked(id) { picked = id; if (cohort) { fillPanel(); update(year, false); } },
+    /** ids: the people on the career side, in order; slots: id -> their career colour slot. */
+    setPicked(ids, slots = new Map()) {
+      const same = ids.join() === picked.join() && [...slots].join() === [...pickSlots].join();
+      picked = ids; pickSlots = slots;
+      if (cohort && !same) {
+        const scroll = ctxRef.panel.scrollTop;
+        fillPanel(); ctxRef.panel.scrollTop = scroll;
+        update(year, false);
+      }
+    },
     tip: t => `<div class="t-title">${esc(t.name)}</div>`,
   };
 }
