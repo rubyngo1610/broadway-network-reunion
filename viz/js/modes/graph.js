@@ -28,8 +28,9 @@
 // of those lines, (2) click someone on the ring to re-centre on them, or (3) click anywhere else
 // to glide everyone back to where they were in the full graph.
 //
-// Clicking a line lists both careers (shared shows in bold) with a link that opens both on the
-// Cohort & Career maps; clicking a person lists their career.
+// Clicking a line shows both careers as one vertical timeline (shared shows across the middle, with
+// each person's role; Trang, 2026-12-05); clicking a person shows their career the same way. (The links
+// to Cohort & Career were removed then: the timeline shows the overlap.)
 //
 // Big bunch: the panel shows the share of people in the largest connected piece, and a small line
 // of that share for every 10-year window (scripts/18_network_fragmentation.py has the same measure
@@ -60,7 +61,7 @@ export function graphMode() {
     const careerOf = d3.group(strict, c => c.person);
     for (const list of careerOf.values()) list.sort((a, b) => a.year - b.year || d3.ascending(a.show, b.show));
     const debut = new Map([...careerOf].map(([p, cs]) => [p, cs[0].year]));
-    return { teams: [...teams], careerOf, debut };   // no BigCLAM colours any more (Trang)
+    return { teams: [...teams], teamOf: teams, careerOf, debut };   // no BigCLAM colours any more (Trang); teamOf: show -> team (Trang)
   }
 
   const nameOf = id => ctxRef.db.personById.get(id)?.name ?? id;
@@ -231,7 +232,8 @@ export function graphMode() {
         <div>${d.shows} show${d.shows > 1 ? "s" : ""}, ${d.lines} collaborator${d.lines === 1 ? "" : "s"} in this window</div>
         ${d.isNew ? "<div>first Broadway credit this year</div>" : ""}`))
       .on("pointerleave", hideTooltip)
-      .on("click", (e, d) => { e.stopPropagation(); if (!anchors.has(d.id)) select({ person: d.id }); })
+      // (Trang) clicking one of a selected pair focuses on just that person
+      .on("click", (e, d) => { e.stopPropagation(); if (!anchors.has(d.id) || selected?.pair) select({ person: d.id }); })
       .call(d3.drag().filter(e => !lay && !e.ctrlKey && !e.button)   // no dragging in the focus view
         .on("start", (e, d) => { if (!e.active) sim.alphaTarget(0.2).restart(); d.fx = d.x; d.fy = d.y; })
         .on("drag", (e, d) => { d.fx = e.x; d.fy = e.y; })
@@ -327,11 +329,48 @@ export function graphMode() {
   const seg = (name, value, options) => `<div class="seg" data-ctl="${name}" style="justify-self:start">${options.map(([v, label]) =>
     `<button type="button" data-v="${v}" aria-pressed="${v === value}">${label}</button>`).join("")}</div>`;
 
-  function careerList(p, shared, year) {
-    return `<ol class="g-career">${data.careerOf.get(p).map(c => {
-      const s = ctxRef.db.showById.get(c.show);
-      return `<li class="${shared.has(c.show) ? "shared" : ""}${c.year > year ? " future" : ""}">${c.year} · <em>${esc(s?.title ?? c.show)}</em></li>`;
-    }).join("")}</ol>`;
+  // --- vertical career timelines (Trang, 2026-12-05) ---------------------------------------------
+  // Replace the two lists of titles. One row per show (not a year scale, so long careers stay short),
+  // read top to bottom. For a pair: years down the middle, each person's own shows on their side, and
+  // shared shows across both sides in gold with each person's role on their side; a note marks a
+  // reunion (back together after REUNION_GAP+ years apart). Shows after the timeline year are faded.
+  const REUNION_GAP = 5;   // same rule as Career and Cohort
+  const ROLE = { composer: "composer", lyricist: "lyricist", book_writer: "book writer", director: "director", choreographer: "choreographer" };
+  const roleText = c => (c.roles ?? []).map(r => ROLE[r] ?? r.replace(/_/g, " ")).join(", ");
+  const titleOf = id => esc(ctxRef.db.showById.get(id)?.title ?? id);
+
+  function pairTimeline(a, b, year) {
+    const ca = new Map(data.careerOf.get(a).map(c => [c.show, c])), cb = new Map(data.careerOf.get(b).map(c => [c.show, c]));
+    const rows = [...new Set([...ca.keys(), ...cb.keys()])]
+      .map(show => ({ show, A: ca.get(show), B: cb.get(show), year: (ca.get(show) ?? cb.get(show)).year }))
+      .sort((x, y) => x.year - y.year || d3.ascending(x.show, y.show));
+    let lastShared = null;
+    const html = rows.map(r => {
+      const fut = r.year > year ? " future" : "";
+      if (r.A && r.B) {
+        const note = lastShared == null ? `<div class="tl-note${fut}">first show together</div>`
+          : r.year - lastShared >= REUNION_GAP ? `<div class="tl-note reunion${fut}">${r.year - lastShared} years apart, then together again</div>` : "";
+        lastShared = r.year;
+        return `${note}<div class="tl-row shared${fut}">
+          <div class="tl-title"><em>${titleOf(r.show)}</em></div>
+          <div class="tl-a">${roleText(r.A)}</div><div class="tl-y">${r.year}</div><div class="tl-b">${roleText(r.B)}</div></div>`;
+      }
+      const c = r.A ?? r.B, cell = `<em>${titleOf(r.show)}</em><span class="tl-role">${roleText(c)}</span>`;
+      return `<div class="tl-row${fut}"><div class="tl-a">${r.A ? cell : ""}</div><div class="tl-y">${r.year}</div><div class="tl-b">${r.B ? cell : ""}</div></div>`;
+    }).join("");
+    return `<div class="g-tl pair">
+      <div class="tl-row tl-head"><div class="tl-a"><button type="button" class="link-btn g-one" data-person="${a}">${esc(nameOf(a))}</button></div>
+        <div class="tl-y"></div><div class="tl-b"><button type="button" class="link-btn g-one" data-person="${b}">${esc(nameOf(b))}</button></div></div>
+      ${html}</div>`;
+  }
+
+  function personTimeline(p, mates, year) {
+    return `<div class="g-tl solo">
+      <div class="tl-row tl-head"><div class="tl-y"></div><div class="tl-b">${esc(nameOf(p))}</div></div>${data.careerOf.get(p).map(c => {
+      const k = (data.teamOf.get(c.show)?.people ?? []).filter(id => mates.has(id)).length;
+      return `<div class="tl-row${c.year > year ? " future" : ""}"><div class="tl-y">${c.year}</div>
+        <div class="tl-b"><em>${titleOf(c.show)}</em><span class="tl-role">${roleText(c)}${k ? ` · with ${k} from the ring` : ""}</span></div></div>`;
+    }).join("")}</div>`;
   }
 
   function panel(g, nodes) {
@@ -342,21 +381,24 @@ export function graphMode() {
       const [a, b] = selected.pair;
       const mine = new Set(data.careerOf.get(a).map(c => c.show));
       const sharedCredits = data.careerOf.get(b).filter(c => mine.has(c.show));
-      const shared = new Set(sharedCredits.map(c => c.show));
       const byNow = sharedCredits.filter(c => c.year <= year).length;
       detail = `<h3 class="list-title">${esc(nameOf(a))} &amp; ${esc(nameOf(b))}</h3>
-        <p>${shared.size} show${shared.size > 1 ? "s" : ""} together in their careers, ${byNow} by ${year}. On the graph they sit in the centre with everyone either of them worked with in a ring around them; click empty space to go back to the full graph. Shared shows in bold; faded = after ${year}.</p>
-        <p><a href="#cohort?from=${sharedCredits[0].year}&p=${a},${b}&year=${year}">Open both careers on the map →</a>
-          · <button type="button" class="link-btn g-clear">clear</button></p>
-        ${[a, b].map(p => `<h4>${esc(nameOf(p))}</h4>${careerList(p, shared, year)}`).join("")}`;
+        <p>${sharedCredits.length} show${sharedCredits.length > 1 ? "s" : ""} together in their careers, ${byNow} by ${year}. On the graph they sit in the centre with everyone either of them worked with in a ring around them.</p>
+        <p><button type="button" class="link-btn g-clear">← Back to the full graph</button> <span class="hint">(or click empty space on the graph)</span></p>
+        <h4>Their careers, side by side</h4>
+        <p class="hint">Gold rows: shows they did together, with each person's role on their side. Faded: after ${year}.
+          Click a name (here or on the graph) to see just that person.</p>
+        ${pairTimeline(a, b, year)}`;   // vertical timeline (Trang)
     } else if (selected?.person) {
       const p = selected.person;
-      const mates = g.links.filter(l => l.a === p || l.b === p).length;
+      const mateIds = new Set(g.links.filter(l => l.a === p || l.b === p).map(l => (l.a === p ? l.b : l.a)));
+      const mates = mateIds.size;
       detail = `<h3 class="list-title">${esc(nameOf(p))}</h3>
-        <p>${mates} collaborator${mates === 1 ? "" : "s"} in this window, in the ring around them on the graph. Hover or click one of their lines to compare two careers, click someone on the ring to centre on them, or click empty space to go back to the full graph.</p>
-        <p><a href="#cohort?from=${data.debut.get(p)}&p=${p}&year=${year}">Open their career on the map →</a>
-          · <button type="button" class="link-btn g-clear">clear</button></p>
-        ${careerList(p, new Set(), year)}`;
+        <p>${mates} collaborator${mates === 1 ? "" : "s"} in this window, in the ring around them on the graph. Hover or click one of their lines to compare two careers, or click someone on the ring to centre on them.</p>
+        <p><button type="button" class="link-btn g-clear">← Back to the full graph</button> <span class="hint">(or click empty space on the graph)</span></p>
+        <h4>Their career</h4>
+        <p class="hint">One row per show, with their role. Faded: after ${year}.</p>
+        ${personTimeline(p, mateIds, year)}`;   // vertical timeline (Trang)
     }
     el.innerHTML = `
       <h2>Who worked with whom, ${span === "all" ? `up to ${year}` : `${g.lo}–${year}`}</h2>
@@ -386,6 +428,7 @@ export function graphMode() {
       ctxRef.setYear(year);
     }));
     el.querySelector(".g-clear")?.addEventListener("click", () => select(null));
+    el.querySelectorAll(".g-one").forEach(b => b.addEventListener("click", () => select({ person: b.dataset.person })));   // (Trang)
   }
 
   // --- mode ----------------------------------------------------------------------------------
