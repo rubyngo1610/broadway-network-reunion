@@ -472,10 +472,41 @@ svg.chart .dim { opacity: .2; }
 .pair-list .still { color: var(--text-muted); font-size: 12px; }
 svg.chart .team-bar.score { fill: var(--series-1); }
 svg.chart .team-bar.rate { fill: var(--accent); }
+svg.chart .team-val { fill: var(--text-secondary); font-size: 11px; font-variant-numeric: tabular-nums; }   /* Trang: values on the team-size bars */
+/* Predict step 3 (Trang): team size as a table, one bar column per measure */
+.team-table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 4px 0 6px; }
+.team-table th { text-align: left; font-size: 12px; font-weight: 600; color: var(--text-secondary); padding: 0 8px 6px 0; vertical-align: bottom; }
+.team-table td { padding: 5px 8px 5px 0; border-top: 1px solid var(--border); }
+.team-table th:first-child, .team-table .tb-team { width: 22%; white-space: nowrap; }
+.team-table th + th { width: 39%; }
+.tb-dir { color: var(--text-muted); }
+.tb-cell { display: flex; align-items: center; gap: 6px; }
+.tb-bar { display: block; height: 12px; border-radius: 2px; min-width: 2px; flex: none; }
+.tb-bar.score { background: var(--series-1); }
+.tb-bar.rate { background: var(--accent); }
+.tb-bar.plain { background: var(--text-muted); }
+.team-table.cols-4 th:first-child, .team-table.cols-4 .tb-team { width: 16%; }
+.team-table.cols-4 th + th { width: 28%; }
+.tb-val { font-variant-numeric: tabular-nums; white-space: nowrap; }
 svg.chart .heat-cell { stroke: none; }
 svg.chart .heat-cell.few { fill: var(--surface-1); stroke: var(--grid); stroke-dasharray: 3 2; }
 svg.chart .heat-val { fill: var(--text-primary); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; pointer-events: none; }
 svg.chart .heat-val.on-dark { fill: var(--heat-ink-strong); }
+svg.chart .heat-count { fill: var(--text-secondary); font-size: 10.5px; font-variant-numeric: tabular-nums; pointer-events: none; }   /* Trang: "6 of 40" */
+svg.chart .heat-count.on-dark { fill: var(--heat-ink-strong); opacity: 0.8; }
+/* Predict step 3 (Trang): click a heatmap square to list its pairs */
+svg.chart .heat-cell.picked { stroke: var(--text-primary); stroke-width: 2; }
+.heat-box-in { margin: 4px 0 14px; border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 12px; }
+.heat-box-in h5 { margin: 0 0 4px; font-size: 13px; }
+.heat-box-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.heat-close { flex: none; font-size: 12px; }
+.heat-pairs { list-style: none; margin: 6px 0 0; padding: 0; font-size: 13px; }
+.heat-pairs li { padding: 5px 0; border-top: 1px solid var(--border); cursor: pointer; }
+.heat-pairs li:hover strong { text-decoration: underline; }
+.heat-role { color: var(--text-secondary); font-size: 12px; }   /* Trang: each person's role on their shared shows */
+.heat-wins { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 2px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.heat-wins .win.yes { color: var(--accent-ink); font-weight: 600; }
+.heat-wins .win.no { color: var(--text-muted); }
 :root { --heat-ink-strong: #1d1a16; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --heat-ink-strong: #1c1913; } }
 :root[data-theme="dark"] { --heat-ink-strong: #1c1913; }
@@ -582,13 +613,13 @@ svg.chart .cdot.picked { stroke: var(--pc); stroke-width: 3; opacity: 1; filter:
 .guide-res-rate { font: 700 16px/1 var(--font-display); font-variant-numeric: tabular-nums; }
 .guide-res.best { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .guide-res.picked { box-shadow: inset 0 0 0 1px var(--text-primary); }
-.guide-bar { display: grid; grid-template-columns: 8.5em 1fr 2.6em; gap: 8px; align-items: center; font-size: 13px; margin-top: 4px; }
+.guide-bar { display: grid; grid-template-columns: 8.5em 1fr 4.2em; gap: 8px; align-items: center; font-size: 13px; margin-top: 4px; }
 .guide-bar-track { position: relative; height: 10px; background: var(--grid); border-radius: 5px; }
 .guide-bar-fill { position: absolute; inset: 0 auto 0 0; background: var(--text-muted); border-radius: 5px; }
 .guide-bar.sel .guide-bar-fill { background: var(--series-1); }
 .guide-bar.sel .guide-bar-label { font-weight: 600; }
 .guide-bar-chance { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--text-primary); }
-.guide-bar-val { font-variant-numeric: tabular-nums; text-align: right; }
+.guide-bar-val { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
 /* Guided steps: the story column that covers the map on Predict, its drawings and table */
 .pred-story { position: absolute; inset: 0; z-index: 1; overflow: auto; background: var(--surface-1);
   border: 1px solid var(--border); border-radius: var(--radius); padding: 18px 22px; }
@@ -604,6 +635,8 @@ svg.chart .cdot.picked { stroke: var(--pc); stroke-width: 3; opacity: 1; filter:
 .comm-table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 6px; }
 .comm-table th { text-align: left; font-weight: 600; color: var(--text-secondary); border-bottom: 1px solid var(--rule); padding: 4px 6px; }
 .comm-table td { border-bottom: 1px solid var(--grid); padding: 5px 6px; vertical-align: top; }
+.member-table td.num { white-space: nowrap; }   /* community card (Trang) */
+.member-table tr.on td { background: color-mix(in srgb, var(--text-muted) 14%, transparent); }
 .comm-table .sw { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
 .guide-take { border-left: 3px solid var(--accent); padding-left: 8px; }
 @media (max-width: 700px) { .mini-figs { grid-template-columns: 1fr; } .pred-story { padding: 12px; } }
@@ -639,7 +672,18 @@ svg.chart .cdot.picked { stroke: var(--pc); stroke-width: 3; opacity: 1; filter:
 .guide-toc .link-btn { text-align: left; }
 /* Predict details panel: one section per story step; the section for the step being read is marked */
 .pred-sec { border-top: 1px solid var(--grid); padding: 10px 0 14px; transition: opacity .3s; }
-.has-active .pred-sec:not(.active) { opacity: .55; }
+.has-active .pred-sec:not(.active) { display: none; }   /* only the open step's details (Trang) */
+.none-open .pred-sec, .has-active .pred-intro { display: none; }   /* no step open: only the intro line (Trang) */
+.has-active .pred-sec.active { border-top: 0; }
+.comm-card-note { margin: 4px 0 6px; font-size: 12px; color: var(--text-muted); font-style: italic; }
+.how-box { margin: 6px 0 12px; border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 12px; font-size: 13px; }
+.how-box summary { cursor: pointer; font-weight: 600; }
+.how-box p, .how-box ul { margin: 8px 0 0; }
+.how-box ul { padding-left: 18px; }
+/* Predict, step 2 pairs box (Trang): "Rank by" drop-down */
+.rank-by { display: flex; align-items: center; gap: 8px; margin: 10px 0 4px; font-size: 13px; font-weight: 600; }
+.rank-by select { font: 14px var(--font-ui); padding: 5px 8px; border: 1px solid var(--rule); border-radius: var(--radius);
+  background: var(--page); color: var(--text-primary); }
 .pred-sec.active { opacity: 1; }
 .pred-sec-tag { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); }
 .pred-sec > h3 { margin-top: 2px; }
@@ -648,10 +692,11 @@ svg.chart .cdot.picked { stroke: var(--pc); stroke-width: 3; opacity: 1; filter:
 .comm-card-head { margin: 4px 0 2px; font-size: 15px; }
 .comm-card-head i { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
 .comm-members { list-style: none; margin: 8px 0; padding: 0; }
-.comm-members li { display: grid; grid-template-columns: 56px 1fr; gap: 8px; align-items: start; padding: 4px 6px; border-radius: 4px; font-size: 13px; }
+.comm-members li { display: block; padding: 4px 6px; border-radius: 4px; font-size: 13px; }
 .comm-members li.on { background: color-mix(in srgb, var(--text-muted) 14%, transparent); }
 .cm-bar { margin-top: 6px; height: 6px; background: var(--grid); border-radius: 3px; overflow: hidden; }
 .cm-bar b { display: block; height: 100%; }
+.cm-mates { font-size: 12px; color: var(--text-secondary); white-space: nowrap; }
 /* Collapsed steps (Trang): the question is a toggle; the open step is outlined */
 .guide-step.open { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent); }
 button.guide-q { all: unset; box-sizing: border-box; width: 100%; cursor: pointer; font-weight: 600; display: flex; gap: 8px; align-items: baseline; }
@@ -660,3 +705,10 @@ button.guide-q:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .guide-chev { flex: none; font-size: 14px; color: var(--text-secondary); transition: transform .2s; }
 .guide-step.open .guide-chev { transform: rotate(180deg); }
 .guide-body { margin-top: 4px; }
+
+.guide-list { margin: 6px 0 8px; padding-left: 20px; font-size: 14px; }   /* Predict step 2 (Trang) */
+.guide-list li { margin: 2px 0; }
+.catch-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; margin: 4px 0; }   /* Predict step 2 details (Trang) */
+.catch-key { display: inline-block; width: 16px; height: 3px; margin-right: 6px; vertical-align: 3px; border-radius: 2px; }
+.catch-key.dashed { background: repeating-linear-gradient(90deg, var(--text-muted) 0 4px, transparent 4px 7px); }
+.pred-bridge { font-size: 14px; margin: 4px 0 8px; }
