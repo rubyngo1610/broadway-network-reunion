@@ -14,8 +14,8 @@
 //   line colour gold when the pair had done 2+ shows together by year Y (also counting shows
 //               before the window): repeat collaborators. Grey otherwise.
 //   dashed ring the person's first Broadway credit (in our data) is in year Y.
-//   node colour none, or the person's strongest BigCLAM community in the model window nearest to
-//               [Y-9, Y] (db.models, step 11); the 7 largest communities get colours, the rest grey.
+//   node colour one colour for everyone. (The "BigCLAM community" colour switch was removed on
+//               2026-12-05 (Trang): this is the free-explore graph; BigCLAM lives in the Predict tab.)
 //
 // Position: a force layout (linked people attract, everyone repels), so teams form clusters and
 // people who bridge teams sit between them. Distances are only roughly meaningful, and the motion
@@ -35,13 +35,12 @@
 // of that share for every 10-year window (scripts/18_network_fragmentation.py has the same measure
 // and who glues the network together). Clicking the line moves the timeline there.
 //
-// URL: #graph?year=1959&span=window|all&size=shows|lines&colour=none|comm&pair=Q1,Q2&person=Q1
+// URL: #graph?year=1959&span=window|all&pair=Q1,Q2&person=Q1
 import * as d3 from "https://cdn.jsdelivr.net/npm/d3@7.9.0/+esm";
 import { esc, showTooltip, hideTooltip } from "../tooltip.js";
 
 const NETWORK = "strict";
 const W = 10;
-const CAT = 7;   // categorical colours --cat-1..7; the rest grey
 const RING = 130;   // focus view: radius of the collaborators ring (px)
 const GLIDE = 650;  // focus view: ms to glide into or out of it
 
@@ -50,7 +49,7 @@ export function graphMode() {
   let lay = null, lastSelKey = "";                   // focus view: anchors, ring, target spots
   let home = null, tween = null, resizeObs = null;                     // positions before the focus view; the running glide
   let data = null;                                   // built once from db
-  let span = "window", colourBy = "none", selected = null;
+  let span = "window", selected = null;
   const nodeById = new Map();                        // persistent nodes: positions survive between years
 
   // --- data (once) ---------------------------------------------------------------------------
@@ -61,16 +60,7 @@ export function graphMode() {
     const careerOf = d3.group(strict, c => c.person);
     for (const list of careerOf.values()) list.sort((a, b) => a.year - b.year || d3.ascending(a.show, b.show));
     const debut = new Map([...careerOf].map(([p, cs]) => [p, cs[0].year]));
-    // BigCLAM: each person's strongest community per cutoff T (window [T-10, T))
-    const comm = new Map();
-    for (const [T, rows] of d3.group(db.models?.communities.bigclam ?? [], r => r.cutoff)) {
-      const best = new Map();
-      for (const r of rows) if (!best.has(r.person_id) || best.get(r.person_id).strength < r.strength) best.set(r.person_id, r);
-      const sizes = d3.rollup([...best.values()], v => v.length, r => r.community_id);
-      const order = [...sizes].sort((a, b) => b[1] - a[1]).map(d => d[0]);
-      comm.set(T, { of: new Map([...best].map(([p, r]) => [p, r.community_id])), slot: new Map(order.map((c, i) => [c, i])) });
-    }
-    return { teams: [...teams], careerOf, debut, comm, cutoffs: [...comm.keys()].sort(d3.ascending) };
+    return { teams: [...teams], careerOf, debut };   // no BigCLAM colours any more (Trang)
   }
 
   const nameOf = id => ctxRef.db.personById.get(id)?.name ?? id;
@@ -179,13 +169,7 @@ export function graphMode() {
     });
     const links = g.links.map(l => ({ ...l, source: l.a, target: l.b }));
 
-    const T = nearestCutoff(year);
-    const comm = colourBy === "comm" ? data.comm.get(T) : null;
-    const fill = d => {
-      if (!comm) return "var(--text-secondary)";
-      const c = comm.of.get(d.id), s = c == null ? null : comm.slot.get(c);
-      return s != null && s < CAT ? `var(--cat-${s + 1})` : "var(--map-theatre)";
-    };
+    const fill = "var(--text-secondary)";   // one colour for everyone (Trang: no BigCLAM colours)
 
     // focus view for a selected person or line: they go to the centre, their collaborators to a ring
     const anchorIds = (selected?.pair ?? (selected ? [selected.person] : [])).filter(id => g.showsIn.has(id));
@@ -281,7 +265,7 @@ export function graphMode() {
     } else {
       sim.alpha(nodes.length > 600 ? 0.2 : 0.3).restart();
     }
-    panel(g, nodes, T);
+    panel(g, nodes);
   }
 
   function ticked() {
@@ -336,9 +320,6 @@ export function graphMode() {
     svgB.on("click", e => ctxRef.setYear(Math.round(x.invert(d3.pointer(e)[0]))));
   }
 
-  const nearestCutoff = year => data.cutoffs.length
-    ? data.cutoffs.reduce((b, c) => (Math.abs(c - (year + 1)) < Math.abs(b - (year + 1)) ? c : b)) : null;
-
   function select(s) { selected = s; ctxRef.setYear(ctxRef.state.year); }   // re-renders and updates the URL
 
   // --- panel ---------------------------------------------------------------------------------
@@ -353,7 +334,7 @@ export function graphMode() {
     }).join("")}</ol>`;
   }
 
-  function panel(g, nodes, T) {
+  function panel(g, nodes) {
     const year = ctxRef.state.year;
     const el = ctxRef.panel;
     let detail = "";
@@ -395,15 +376,13 @@ export function graphMode() {
       </div>
       <div class="g-controls" style="display:grid;grid-template-columns:max-content max-content;align-items:center;gap:8px 12px;margin:10px 0">
         <span>Years</span>${seg("span", span, [["window", "last 10 years"], ["all", "everything so far"]])}
-        ${data.cutoffs.length ? `<span>Colour</span>${seg("colour", colourBy, [["none", "none"], ["comm", "BigCLAM community"]])}` : ""}
       </div>
-      ${colourBy === "comm" && T ? `<p class="hint">Colours: BigCLAM communities for ${T - 10}–${T - 1}, the nearest model window. Each colour is mostly one show's team.</p>` : ""}
       ${detail || `<p class="hint">Hover for names. Click a line to see how two people ended up working together, or a person for their
         career. Drag to rearrange, scroll to zoom.</p>`}`;
     drawBunch(el.querySelector(".g-bunch-chart"), year);
     el.querySelectorAll(".seg[data-ctl] button").forEach(b => b.addEventListener("click", () => {
       const v = b.dataset.v, ctl = b.parentElement.dataset.ctl;
-      if (ctl === "span") span = v; else colourBy = v;
+      if (ctl === "span") span = v;
       ctxRef.setYear(year);
     }));
     el.querySelector(".g-clear")?.addEventListener("click", () => select(null));
@@ -414,7 +393,6 @@ export function graphMode() {
   function readParams(ctx) {
     const p = ctx.state.params;
     span = p.get("span") === "all" ? "all" : "window";
-    colourBy = p.get("colour") === "comm" ? "comm" : "none";
     const pair = p.get("pair")?.split(",").filter(id => data.careerOf.has(id));
     const person = p.get("person");
     selected = pair?.length === 2 ? { pair } : data.careerOf.has(person) ? { person } : null;
@@ -435,7 +413,6 @@ export function graphMode() {
     params() {
       const p = {};
       if (span !== "window") p.span = span;
-      if (colourBy !== "none") p.colour = colourBy;
       if (selected?.pair) p.pair = selected.pair.join(",");
       else if (selected?.person) p.person = selected.person;
       return p;

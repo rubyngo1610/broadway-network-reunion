@@ -413,14 +413,12 @@ svg.chart .grid line { stroke: var(--grid); stroke-width: 1; }
 svg.chart .axis text { fill: var(--text-muted); font-size: 11px; }
 svg.chart .series-label { fill: var(--text-secondary); font-size: 11px; font-weight: 600; }
 svg.chart .series-label.muted { fill: var(--text-muted); font-weight: 500; }
-svg.chart .now-rule { stroke: var(--text-secondary); stroke-width: 1; stroke-dasharray: 3 3; }
 
 /* chance mode (H1) */
 svg.chart .null-band { fill: var(--text-muted); opacity: 0.22; }
 svg.chart .null-line { fill: none; stroke: var(--text-muted); stroke-width: 1.5; stroke-dasharray: 4 3; }
 svg.chart .obs-line { fill: none; stroke: var(--accent); stroke-width: 2; }
 svg.chart .obs-dot { fill: var(--accent); stroke: var(--surface-1); stroke-width: 2; pointer-events: none; }
-svg.chart .obs-dot.now { r: 6; stroke: var(--text-primary); }
 svg.chart .hdot { stroke: var(--surface-1); stroke-width: 1.5; cursor: pointer; transition: stroke-width .15s; }
 svg.chart .hdot.above { fill: var(--accent); }
 svg.chart .hdot.reunited { fill: var(--surface-1); stroke: var(--accent); stroke-width: 2; }
@@ -442,7 +440,6 @@ svg.chart .shuffle-bar { fill: var(--text-muted); opacity: 0.55; }
 svg.chart .shuffle-bar:hover { opacity: 0.85; }
 svg.chart .shuffle-real { stroke: var(--accent); stroke-width: 2.5; }
 svg.chart .shuffle-real-label { fill: var(--accent-ink); font-size: 11px; font-weight: 600; }
-svg.chart .band-now { stroke: var(--accent); stroke-width: 5; stroke-linecap: round; opacity: 0.55; pointer-events: none; }
 .method-seg { margin: 8px 0 4px; }
 .comm-check { font-size: 13px; margin: 4px 0 10px; padding: 6px 8px; border-left: 3px solid var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
 
@@ -639,6 +636,12 @@ svg.chart .cdot.picked { stroke: var(--pc); stroke-width: 3; opacity: 1; filter:
 .member-table tr.on td { background: color-mix(in srgb, var(--text-muted) 14%, transparent); }
 .comm-table .sw { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
 .guide-take { border-left: 3px solid var(--accent); padding-left: 8px; }
+.chance-bridge { margin-top: 4px; }   /* Chance (Trang): the link on to Predict */
+.chance-bridge a { color: var(--accent-ink); font-weight: 600; }
+.h1-chart-wrap svg.chart .hit { cursor: default; }   /* Chance chart: hover only, no click (Trang) */
+.chance-table th:first-child, .chance-table .tb-team { width: 22%; }
+.chance-table .tb-real { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.how-open p { margin: 6px 0 0; font-size: 13px; }   /* Chance step 1 (Trang): the shuffle explained, not boxed */
 @media (max-width: 700px) { .mini-figs { grid-template-columns: 1fr; } .pred-story { padding: 12px; } }
 .overview { margin: 10px 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-1); padding: 8px; }
 .overview-graph { width: 100%; height: 360px; display: block; }
