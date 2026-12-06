@@ -71,12 +71,26 @@ const JUNK_IDS = new Set([
   "name:warriors", "name:the ham tree", "name:gentlemen prefer blondes",   // pieces of titles or text
 ]);
 
+/** Wrong roles from Wikidata, removed on load (Trang, 2026-12-05). Wikidata lists Tim Rice as
+ *  "librettist" (our book_writer) of these two shows; he wrote lyrics only. The real book writers,
+ *  Linda Woolverton and Richard Nelson, are already in the credits (from the infoboxes). Roles don't
+ *  change who worked with whom, so the H1/H3 numbers are unaffected. The pipeline still exports these
+ *  roles until the fix is made there (see WORKLOG, data TODOs). Key: "person|show" -> roles to drop. */
+const ROLE_FIXES = new Map([
+  ["Q298295|Q152715", ["book_writer"]],   // Tim Rice, Beauty and the Beast (1994): book by Linda Woolverton
+  ["Q298295|Q843284", ["book_writer"]],   // Tim Rice, Chess (1988): Broadway book by Richard Nelson
+]);
+const fixRoles = c => {
+  const drop = ROLE_FIXES.get(`${c.person}|${c.show}`);
+  return drop ? { ...c, roles: c.roles.filter(r => !drop.includes(r)) } : c;
+};
+
 export async function loadData() {
   const [[meta, theatres, shows, peopleRaw, creditsRaw, reunionsRaw, basemap], h1Raw, modelsRaw] = await Promise.all([
     Promise.all(FILES.map(fetchJson)), fetchOptional("h1"), fetchOptional("models")]);
   const dropped = new Set(peopleRaw.filter(p => NOT_A_PERSON.test(p.name) || JUNK_IDS.has(p.id)).map(p => p.id));
   const people = peopleRaw.filter(p => !dropped.has(p.id));
-  const credits = creditsRaw.filter(c => !dropped.has(c.person));
+  const credits = creditsRaw.filter(c => !dropped.has(c.person)).map(fixRoles);   // fixRoles (Trang)
   const h1 = expandH1(h1Raw);
   const models = expandModels(modelsRaw);
   if (models) {

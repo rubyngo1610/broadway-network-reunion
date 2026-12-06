@@ -227,6 +227,21 @@ re-checks the live English label of every ID it uses and aborts if one doesn't m
 * **Orchestrators and music directors are mostly only in article prose**, and often not
   even there; expect low coverage for them. Check `coverage_heatmap.png` before testing
   any hypothesis that depends on them.
+* **Credits are only as accurate as the sources and our extraction.** Errors come from two
+  places: Wikidata itself (wrong or missing statements, e.g. a lyricist recorded as
+  "librettist") and our parsing of Wikipedia infoboxes and prose (names cut from sentences,
+  roles from revivals or cast albums). Spot-checks of 50 random credits (WORKLOG,
+  2026-11-02): 18% wrong over all credits, 11% on core shows, and 2% (1 of 50, 95% CI 0.4–10.5%)
+  on what the network uses (core shows and the five creative roles). Wrong roles
+  matter less than wrong or missing people: the network only uses who was on which show.
+  **Known errors, not yet fixed in the pipeline** (rerun 05 → 13 after fixing):
+  * Tim Rice as book writer of *Beauty and the Beast* (1994) and *Chess* (1988): Wikidata
+    "librettist"; he wrote lyrics. Dropped on load in the views (`ROLE_FIXES` in `viz/js/data.js`).
+  * Ira Gershwin as book writer of *Porgy and Bess* (1935) and *Ziegfeld Follies of 1936*;
+    Joseph McCarthy as composer of *Ziegfeld Follies of 1920* (he wrote lyrics).
+  * Oscar Hammerstein II as director of *The Sound of Music* (1959; Vincent J. Donehue directed).
+  * Missing directors and choreographers make some teams look smaller than they were
+    (e.g. *Me and Juliet*, 1953: George Abbott and Robert Alton are missing).
 * **Wikidata is thin for creative roles.** In test samples it held composer, lyricist and
   librettist, and almost no directors, choreographers or designers. Coverage is also
   thinner for older shows.
