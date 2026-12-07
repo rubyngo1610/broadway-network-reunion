@@ -113,6 +113,8 @@ export function graphMode() {
     resizeObs.observe(host);
     svg = d3.select(host).append("svg").attr("class", "graph-svg").attr("role", "img")
       .attr("aria-label", "Collaboration graph: people linked by shared shows");
+    // (Trang) the window in numbers, in the graph's upper-left corner; filled by panel()
+    d3.select(host).append("div").attr("class", "g-stats");
     zoomG = svg.append("g");
     ["edges", "hits", "nodes", "labels"].forEach(c => zoomG.append("g").attr("class", `g-${c}`));
     zoom = d3.zoom().scaleExtent([0.3, 6]).on("zoom", e => zoomG.attr("transform", e.transform));
@@ -375,6 +377,7 @@ export function graphMode() {
 
   function panel(g, nodes) {
     const year = ctxRef.state.year;
+    const yrs = span === "all" ? `up to ${year}` : `in ${g.lo}–${year}`;   // (Trang) the years each count covers
     const el = ctxRef.panel;
     let detail = "";
     if (selected?.pair) {
@@ -402,32 +405,56 @@ export function graphMode() {
     }
     el.innerHTML = `
       <h2>Who worked with whom, ${span === "all" ? `up to ${year}` : `${g.lo}–${year}`}</h2>
+      <!-- legend, spelled out (Trang, 2026-12-07): what a dot and a line are, and the years each count covers -->
       <div class="legend g-legend">
-        <span><i class="g-key-dot"></i>a person (bigger = more shows in these years)</span>
-        <span><i class="g-key"></i>shared a show (thicker = more shows together)</span>
-        <span><i class="g-key repeat"></i>2+ shows together by ${year}</span>
+        <span><i class="g-key-dot"></i><span><strong>Dot: a person</strong> (composer, lyricist, book writer, director or choreographer).
+          Bigger = more shows ${yrs}.</span></span>
+        <span><i class="g-key"></i><span><strong>Line: two people who worked on the same show</strong> ${yrs}.
+          Thicker = more shows together ${yrs}.</span></span>
+        <span><i class="g-key repeat"></i><span><strong>Gold line:</strong> they had done 2+ shows together by ${year}, counting earlier years too.</span></span>
         <span><i class="g-key-ring"></i>first Broadway credit in ${year}</span>
-        <span><b class="g-key-name">Name</b>the 8 people with the most shows</span>
+        <span><b class="g-key-name">Name</b>the 8 people with the most shows ${yrs}</span>
       </div>
       <div class="g-bunch" style="margin:10px 0 4px">
         <p style="margin:0 0 4px"><strong>${d3.format(".0%")(giantShare([...g.showsIn.keys()], g.links.map(l => [l.a, l.b])))}</strong>
           of these people are in one big bunch: connected to each other through some chain of collaborators.</p>
         <div class="g-bunch-chart"></div>
         <p class="hint" style="margin:2px 0 0">Big bunch in every 10-year window (dot: ${span === "all" ? "the window ending " : ""}${year};
-          click to jump). Play from 1940 to 2010: what happens to the big bunch?</p>
+          click to jump).</p>
+        <!-- insights (Trang, 2026-12-07; checked against credits.json and outputs/tables/network_fragmentation.md) -->
+        <ul class="insights">
+          <li><strong>Until the mid-1960s, about 3 in 4 creatives were linked through chains of collaborators: one connected crowd.
+            By the 1980s only about 1 in 8 were.</strong> It partly reconnected after 2005, through a few busy directors and
+            choreographers (Casey Nicholaw, Sergio Trujillo, Christopher Gattelli) who staged many different writing teams' shows.</li>
+          <li><strong>Why:</strong> Broadway made about as many shows and teams didn't shrink, but the work was spread over more different
+            people, so each did fewer shows (about 2 a decade around 1920, about 1 by the 1980s) and the regulars who linked teams
+            together disappeared.</li>
+        </ul>
+        <div class="g-cta"><button type="button" class="btn g-play">▶ Play from 1940</button>
+          <span>and watch the crowd break into islands.</span></div>
       </div>
       <div class="g-controls" style="display:grid;grid-template-columns:max-content max-content;align-items:center;gap:8px 12px;margin:10px 0">
-        <span>Years</span>${seg("span", span, [["window", "last 10 years"], ["all", "everything so far"]])}
+        <span>Years</span>${seg("span", span, [["window", `${year - W + 1}–${year} only`], ["all", `everything up to ${year}`]])}
       </div>
       ${detail || `<p class="hint">Hover for names. Click a line to see how two people ended up working together, or a person for their
         career. Drag to rearrange, scroll to zoom.</p>`}`;
     drawBunch(el.querySelector(".g-bunch-chart"), year);
+    // (Trang) the window in numbers, over the graph: shows and people stay about the same while "shows each" falls
+    const stats = host?.querySelector(".g-stats");
+    if (stats) stats.innerHTML = `<strong>${span === "all" ? `Up to ${year}` : `${g.lo}–${year}`}:</strong> ${g.nShows} shows ·
+      ${g.showsIn.size} people · <strong>${d3.format(".2f")(d3.sum([...g.showsIn.values()]) / (g.showsIn.size || 1))} shows each</strong>`;
     el.querySelectorAll(".seg[data-ctl] button").forEach(b => b.addEventListener("click", () => {
       const v = b.dataset.v, ctl = b.parentElement.dataset.ctl;
       if (ctl === "span") span = v;
       ctxRef.setYear(year);
     }));
     el.querySelector(".g-clear")?.addEventListener("click", () => select(null));
+    // call to action (Trang): jump to 1940 and start the timeline's Play
+    el.querySelector(".g-play")?.addEventListener("click", () => {
+      ctxRef.setYear(1940);
+      const play = document.querySelector("#tl-play");
+      if (play && !/Pause/.test(play.textContent)) play.click();
+    });
     el.querySelectorAll(".g-one").forEach(b => b.addEventListener("click", () => select({ person: b.dataset.person })));   // (Trang)
   }
 
@@ -450,6 +477,9 @@ export function graphMode() {
       readParams(ctx);
       setup(ctx);
       render();
+      // start at 1940 when the link has no year (Trang): the tab opens where Play from 1940 begins.
+      // Returning to the tab keeps the year, because the tab link then carries ?year=
+      if (!ctx.state.params.get("year")) ctx.setYear(1940);
     },
     setYear() { render(); },
     onParams(ctx) { readParams(ctx); render(); },

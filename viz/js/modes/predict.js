@@ -25,7 +25,7 @@
 //   3. "Then what does predict a reunion? Guess first." Three pairs, then their real rates.
 //   4. "What if BigCLAM knew how big each team was?" (exploratory, after H3) The step-1 graph again,
 //      same layout, coloured by weighted BigCLAM's communities; the pooled one-show share (plain vs
-//      weighted) and AUC bars (weighted 0.64 vs plain 0.49, shows together, both still working).
+//      weighted) and AUC bars (weighted 0.64 vs plain 0.49, shows together, both busy).
 // Every number is computed from db.models. Everything added for this is marked "Guided steps".
 //
 // Data: db.models (viz/data/models.json, scripts/17_export_model_viz.py).
@@ -39,8 +39,8 @@ const TOP = 20, MISSED = 6;
 const SCORE_INFO = {
   shows_together:   { label: "Shows together", fmt: d3.format("d"),
     text: "Shows the pair did together in the window. The simplest rule. Most pairs did only one show, so it can't tell them apart." },
-  activity:         { label: "Both still working", fmt: d3.format("d"),
-    text: "The smaller of the two people's show counts in the window: are both still active? The strongest single signal." },
+  activity:         { label: "Both busy", fmt: d3.format("d"),   // renamed from "Both still active" (Trang)
+    text: "How many shows the less busy of the two did in the window, with anyone. High only if both are busy. The strongest single signal." },
   bigclam:          { label: "BigCLAM", fmt: d3.format(".2f"),
     text: "How strongly the two belong to the same BigCLAM communities. Does it beat simply counting shows together?" },
   weighted:         { label: "Weighted BigCLAM", fmt: d3.format(".3f"),
@@ -272,7 +272,7 @@ export function predictMode() {
    *  window: how many of the window's reunions do you catch? One line per score; the dashed diagonal is
    *  random guessing. Pairs tied on a score can't be ordered, so their reunions are spread evenly across
    *  the tied run (the expected catch). */
-  const CATCH = [["bigclam", "--series-1", "BigCLAM"], ["shows_together", "--cat-2", "Shows together"], ["activity", "--cat-3", "Both still working"]];
+  const CATCH = [["bigclam", "--series-1", "BigCLAM"], ["shows_together", "--cat-2", "Shows together"], ["activity", "--cat-3", "Both busy"]];
   function drawCatch(el) {
     const css = getComputedStyle(document.documentElement), tok = n => css.getPropertyValue(n).trim();
     const rows = ctxRef.db.models.pairs.filter(p => p.cutoff === cutoff);
@@ -911,7 +911,7 @@ export function predictMode() {
             BigCLAM gives the higher score to the right one only <strong>${n("bigclam")} times out of 100</strong>. Two simple rules do better:</p>
           <ul class="guide-list">
             <li><strong>Shows together</strong> (${n("shows_together")} of 100): bet on the pair who did more shows together in these 10 years.</li>
-            <li><strong>Both still working</strong> (${n("activity")} of 100): bet on the pair who are both still busy.</li>
+            <li><strong>Both busy</strong> (${n("activity")} of 100): bet on the pair whose less busy person did more shows (with anyone) in these 10 years.</li>
           </ul>${bars}
           <p class="hint">Over all ${db.models.auc.windows.length} windows; the line marks 50, a coin flip.</p>
           <p class="guide-a">BigCLAM's communities don't predict who works together again.</p>`;
@@ -938,7 +938,7 @@ export function predictMode() {
               almost never reunite. BigCLAM points the other way: it scores pairs from big teams (9+) <strong>${times}
               pairs from small teams (2–3).</p>
             <p class="hint">Rates over all ${ctxRef.db.models.auc.windows.length} windows, ${ctxRef.db.models.pairs.length.toLocaleString()} pairs.</p>
-            <p class="guide-a guide-take"><strong>It's the pair, not the team:</strong> people who keep working together keep working together;
+            <p class="guide-a guide-take"><strong>It's the pair, not the team:</strong> the best sign of another show together is a history of shows together;
               big one-off teams scatter.</p>`)));
     }
 
@@ -959,7 +959,7 @@ export function predictMode() {
         <p class="guide-a">The gain comes from making big teams count less, not from finding better groups: its scores now drop for
           pairs from bigger teams, just as real reunions do.</p>
         <p class="guide-a guide-take"><strong>Weighting fixes part of the problem:</strong> it is as good as counting shows together,
-          but still not as good as "both still working".</p>
+          but still not as good as "both busy".</p>
         <p class="hint">Exploratory: we tried this after seeing the results above, so it's a lead to test, not a proven answer.</p>`));
       // opening the step counts as answered (see the open handler); the graph is drawn when its box opens
     }
@@ -1063,8 +1063,20 @@ export function predictMode() {
         <p class="catch-read hint"></p>
         <h4>Every decade</h4>
         <div class="decade-wrap"></div>
-        <p class="hint">Right this many times out of 100, in each 10-year window; the gold line marks the window above. Shading: the range
-          each number could plausibly take (95%). It is wide where a window has few reunions (6 to 35 per window), so single ups and downs are mostly noise.</p>
+        ${(() => {   // insights as bullets (Trang, 2026-12-07); counted from the data, not assumed
+          const ws = db.models.auc.windows.filter(d => d.bigclam != null && d.activity != null), P = db.models.auc.pooled;
+          const busyWins = ws.filter(d => d.activity > d.bigclam).length;
+          const busyAbove = ws.filter(d => d.activity > 0.5).length, plainAbove = ws.filter(d => d.bigclam > 0.5).length;
+          const lo = d3.extent(ws, d => d.reunited);
+          return `<ul class="insights">
+            <li><strong>"Both busy" beats BigCLAM in ${busyWins === ws.length ? "every" : `${busyWins} of ${ws.length}`} window${busyWins === ws.length ? "" : "s"}</strong>
+              (${Math.round(P.activity * 100)} vs ${Math.round(P.bigclam * 100)} out of 100 over all of them).</li>
+            <li>It is better than a coin flip in ${busyAbove} of ${ws.length} windows; BigCLAM only in ${plainAbove}, so BigCLAM's coin flip
+              isn't one bad decade: it holds across the century.</li>
+            <li>Single ups and downs are mostly noise: each window has only ${lo[0]} to ${lo[1]} reunions, so the shading is wide.</li></ul>
+            <p class="hint">Right this many times out of 100, in each 10-year window; gold line: the window above. Shading: the range each number
+            could plausibly take (95%).</p>`;
+        })()}
         <details class="how-box pairs-box"${guide.pairsOpen ? " open" : ""}><summary>See the pairs: each score's first ${TOP} bets, ${cutoff - 10}–${cutoff - 1}</summary>
         <label class="rank-by"><span>Rank by</span> <select class="score-select">
           ${[...new Set([...CATCH.map(d => d[0]), score])].filter(k => db.models.scores.includes(k))
@@ -1128,7 +1140,7 @@ export function predictMode() {
         (in ${cutoff}–${cutoff + 9}) you've caught. A good score catches many early, so its line starts steep. The dashed line is betting on pairs at random.
         ${ex ? `BigCLAM's first bets include real repeat teams like ${esc(nameOf(ex.person_a))} & ${esc(nameOf(ex.person_b))}; after its first few bets it` : "BigCLAM"}
         ${w?.bigclam != null && w.bigclam < 0.45 ? "does worse than random in this window." : "usually does no better than random."}`;
-      drawWindowAuc(panel.querySelector(".decade-wrap"), [["activity", "--cat-3", "both working"], ["bigclam", "--series-1", "BigCLAM"]], true);
+      drawWindowAuc(panel.querySelector(".decade-wrap"), [["activity", "--cat-3", "both busy"], ["bigclam", "--series-1", "BigCLAM"]], true);
     }
     const by = drawTeamSize(panel.querySelector(".team-wrap"));
     // caption in plain words (Trang); the numbers come from the chart

@@ -131,6 +131,10 @@ table.stats th, table.stats td { text-align: left; padding: 6px 4px; border-bott
 table.stats td.num { text-align: right; }
 table.stats th { color: var(--text-muted); font-weight: 500; }
 ul.notes { margin: 12px 0 0; padding-left: 18px; color: var(--text-secondary); font-size: 13px; }
+ul.insights { margin: 6px 0 4px; padding-left: 18px; font-size: 13px; }   /* Predict details: insights under a chart (Trang) */
+ul.insights li { margin: 2px 0; }
+.g-cta { display: flex; align-items: center; gap: 8px; margin: 8px 0 2px; padding: 8px 10px; border: 1px dashed var(--accent);
+  border-radius: 6px; font-size: 13px; color: var(--text-secondary); }   /* graph: call to action, not an insight (Trang) */
 
 .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 8px; font-size: 14px; }
 .controls label { color: var(--text-secondary); }
@@ -564,6 +568,12 @@ svg.chart .cdot.picked { stroke: var(--pc); stroke-width: 3; opacity: 1; filter:
   margin: 10px 0; font-size: 13px; color: var(--text-secondary); }
 .g-controls .seg { justify-self: start; }
 .g-legend { margin: 6px 0 10px; }
+.g-stats { position: absolute; top: 10px; left: 10px; z-index: 2; pointer-events: none; padding: 6px 10px; font-size: 13px;
+  background: color-mix(in srgb, var(--surface-1) 88%, transparent); border: 1px solid var(--border); border-radius: 6px;
+  color: var(--text-secondary); }   /* graph: the window in numbers (Trang) */
+.g-stats strong { color: var(--text-primary); }
+.g-legend > span { display: flex; align-items: baseline; gap: 0; }   /* (Trang) longer legend lines wrap beside their key */
+.g-legend > span > i, .g-legend > span > b { flex: none; }
 .g-key-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--text-secondary); margin-right: 6px; vertical-align: -1px; }
 .g-key-name { font-weight: 400; font-size: 11px; color: var(--text-primary); margin-right: 6px; padding: 0 3px; border-radius: 2px; background: var(--surface-1); box-shadow: 0 0 0 1px var(--border); }
 .g-key { display: inline-block; width: 18px; border-top: 2px solid var(--text-muted); vertical-align: middle; margin-right: 6px; }

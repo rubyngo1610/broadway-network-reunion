@@ -30,7 +30,7 @@ const HOWTO = {
   shows: "Drag the year slider or press {play} to watch each year's new musicals open. Hover a theatre to see its shows.",
   cohort: "Pick a cohort year, then press {play} to watch its teams scatter. Click up to 4 people on the left map to compare their careers on the right; click someone again to remove them.",
   // graph: only the Years switch is left (Trang: size and colour switches removed)
-  graph: "Each dot is a person, each line a shared show. Press {play} to watch the network change; click a person to focus on them, drag dots to rearrange, and use the switch to show the last 10 years or everything so far.",
+  graph: "Each dot is a person, each line a shared show. Press {play} to watch the network change; click a person to focus on them, drag dots to rearrange, and use the switch to show only this 10-year window or everything up to the timeline year.",
   // Chance: no map; a story of two questions, as on Predict (Trang)
   chance: "Open the questions on the left to see what we found. Move the timeline to change the decade.",
   // Findings tabs (Trang): left = what we found, right = how we know
