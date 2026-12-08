@@ -38,7 +38,7 @@ export function showsMode() {
   }
 
   return {
-    id: "shows", label: "Shows", caption: "where musicals opened", usesYear: true,
+    id: "shows", label: "Shows", caption: "where musicals opened", usesYear: true, playMs: 400,
 
     enter(ctx) {
       ctxRef = ctx;

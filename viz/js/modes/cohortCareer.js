@@ -50,7 +50,7 @@ export function cohortCareerMode() {
   }
 
   return {
-    id: "cohort", label: "Cohort & Career", caption: "teams scatter · follow one person", usesYear: true, split: true,
+    id: "cohort", label: "Cohort & Career", caption: "Career Trajectory", usesYear: true, split: true,
 
     enter(ctx) {
       ({ left: L, right: R } = ctx.split);
