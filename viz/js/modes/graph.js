@@ -125,9 +125,10 @@ export function graphMode() {
     // is only the layout settling; alphaDecay makes it settle in about 2 s. Paused in the focus view.
     sim = d3.forceSimulation()
       .alphaDecay(0.035).velocityDecay(0.45)
-      .force("link", d3.forceLink().id(d => d.id).distance(34).strength(0.6))
-      .force("charge", d3.forceManyBody().strength(-45).distanceMax(260))
-      .force("x", d3.forceX().strength(0.05)).force("y", d3.forceY().strength(0.05))
+      // more spread (Trang): longer, looser links and a stronger push, so a busy decade is less of a hairball
+      .force("link", d3.forceLink().id(d => d.id).distance(42).strength(0.35))
+      .force("charge", d3.forceManyBody().strength(-85).distanceMax(400))
+      .force("x", d3.forceX().strength(0.07)).force("y", d3.forceY().strength(0.07))
       .force("collide", d3.forceCollide(d => d.r + 1.5))
       .on("tick", ticked);
   }
@@ -237,9 +238,11 @@ export function graphMode() {
       // (Trang) clicking one of a selected pair focuses on just that person
       .on("click", (e, d) => { e.stopPropagation(); if (!anchors.has(d.id) || selected?.pair) select({ person: d.id }); })
       .call(d3.drag().filter(e => !lay && !e.ctrlKey && !e.button)   // no dragging in the focus view
-        .on("start", (e, d) => { if (!e.active) sim.alphaTarget(0.2).restart(); d.fx = d.x; d.fy = d.y; })
+        .on("start", (e, d) => { if (!e.active) sim.alphaTarget(0.1).restart(); d.fx = d.x; d.fy = d.y; })
         .on("drag", (e, d) => { d.fx = e.x; d.fy = e.y; })
-        .on("end", (e, d) => { if (!e.active) sim.alphaTarget(0); d.fx = d.fy = null; }));
+        // (Trang) a dragged dot stays where it is dropped, so a cluster can be pulled apart one dot at a
+        // time; pins are released when the year changes
+        .on("end", (e) => { if (!e.active) sim.alphaTarget(0); }));
 
     // labels: the 8 people with the most shows in the window; in the focus view, the selection and
     // (when it fits) the whole ring instead
@@ -426,8 +429,8 @@ export function graphMode() {
           <li><strong>Until the mid-1960s, about 3 in 4 creatives were linked through chains of collaborators: one connected crowd.
             By the 1980s only about 1 in 8 were.</strong> It partly reconnected after 2005, through a few busy directors and
             choreographers (Casey Nicholaw, Sergio Trujillo, Christopher Gattelli) who staged many different writing teams' shows.</li>
-          <li><strong>Why:</strong> Broadway made about as many shows and teams didn't shrink, but the work was spread over more different
-            people, so each did fewer shows (about 2 a decade around 1920, about 1 by the 1980s) and the regulars who linked teams
+          <li><strong>Why:</strong> Broadway made only a few more shows and teams didn't shrink, but the number of people grew much faster
+            (1940s: 77 shows, 180 people; 1980s: 86 shows, 254 people), so each did fewer shows (about 2 a decade around 1920, about 1 by the 1980s) and the regulars who linked teams
             together disappeared.</li>
         </ul>
         <div class="g-cta"><button type="button" class="btn g-play">▶ Play from 1940</button>
@@ -481,7 +484,7 @@ export function graphMode() {
       // Returning to the tab keeps the year, because the tab link then carries ?year=
       if (!ctx.state.params.get("year")) ctx.setYear(1940);
     },
-    setYear() { render(); },
+    setYear() { nodeById.forEach(n => { n.fx = n.fy = null; }); render(); },   // (Trang) release dragged dots
     onParams(ctx) { readParams(ctx); render(); },
     params() {
       const p = {};
