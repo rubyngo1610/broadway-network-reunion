@@ -58,6 +58,10 @@ python scripts/14_build_basemap.py         # Manhattan vector basemap for viz/ (
 
 The web views live in `viz/`; see [viz/README.md](viz/README.md) for how to run and publish them.
 
+**Paper figures.** `python scripts/20_paper_figures.py` redraws the two data figures in the final paper
+(`outputs/figures/chance.pdf`, `islands_col.pdf`) from step 10's `h1_by_window.csv`, step 18's
+`network_fragmentation.csv` and the exported `viz/data/*.json`. It needs no pipeline data.
+
 Every script accepts:
 
 | flag | effect |
